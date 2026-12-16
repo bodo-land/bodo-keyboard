@@ -5,9 +5,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_DIR="$SCRIPT_DIR/app"
 KEYSTORE="$APP_DIR/bodokeyboard-release.keystore"
-KEY_ALIAS="bodo-dictionary"
-STORE_PASS="***REMOVED***"
-KEY_PASS="***REMOVED***"
+ENV_FILE="$SCRIPT_DIR/.env"
 UNSIGNED_APK="$APP_DIR/build/outputs/apk/release/app-release-unsigned.apk"
 OUTPUT_APK="$APP_DIR/build/outputs/apk/release/app-release.apk"
 OUTPUT_AAB="$APP_DIR/build/outputs/bundle/release/app-release.aab"
@@ -37,6 +35,9 @@ for arg in "$@"; do
       echo "  --clean        Run './gradlew clean' first to force a full rebuild"
       echo "                 (without this, Gradle's incremental build reuses"
       echo "                 cached outputs, which can mask stale resources/code)"
+      echo ""
+      echo "Signing secrets are read from ./.env (see .env.example):"
+      echo "  KEYSTORE_PASSWORD (required), KEY_PASSWORD, KEY_ALIAS (optional)"
       exit 0 ;;
     *) fail "Unknown argument: $arg" ;;
   esac
@@ -57,22 +58,30 @@ elif [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/build-tools" ]; then
 fi
 [ -n "$APKSIGNER" ] || fail "apksigner not found — add it to PATH or set ANDROID_HOME"
 
+# ─── Signing secrets (.env) ───────────────────────────────────────────────────
+# Secrets live only in ./.env (gitignored) — see .env.example. They are
+# exported so keytool/apksigner can read them via env: references, which
+# keeps them off the command line (and out of `ps` output).
+[ -f "$ENV_FILE" ] || fail ".env not found at $ENV_FILE — copy .env.example and fill it in"
+set -a
+# shellcheck disable=SC1090
+source "$ENV_FILE"
+set +a
+
+KEY_ALIAS="${KEY_ALIAS:-bodo-keyboard}"
+[ -n "${KEYSTORE_PASSWORD:-}" ] || fail "KEYSTORE_PASSWORD is not set in $ENV_FILE"
+export STORE_PASS="$KEYSTORE_PASSWORD"
+export KEY_PASS="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+unset KEYSTORE_PASSWORD KEY_PASSWORD
+
 # ─── Keystore ─────────────────────────────────────────────────────────────────
-if [ ! -f "$KEYSTORE" ]; then
-  log "Keystore not found — generating..."
-  keytool -genkeypair -v \
-    -keystore "$KEYSTORE" \
-    -alias "$KEY_ALIAS" \
-    -keyalg RSA -keysize 2048 -validity 10000 \
-    -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
-    -dname "CN=BodoDictionary, OU=Mobile, O=BodoDictionary, L=Guwahati, S=Assam, C=IN"
-  log "Keystore created at $KEYSTORE"
-else
-  log "Using existing keystore at $KEYSTORE"
-fi
+# Never auto-generate: signing a release with a fresh key would silently
+# produce an APK that can't update the installed/published app.
+[ -f "$KEYSTORE" ] || fail "Keystore not found at $KEYSTORE — restore it from your backup"
+log "Using keystore at $KEYSTORE"
 
 keytool -list -keystore "$KEYSTORE" -alias "$KEY_ALIAS" \
-  -storepass "$STORE_PASS" >/dev/null 2>&1 \
+  -storepass:env STORE_PASS >/dev/null 2>&1 \
   || fail "Keystore check failed — wrong password or missing alias '$KEY_ALIAS'"
 
 # ─── Gradle build ─────────────────────────────────────────────────────────────
@@ -96,7 +105,7 @@ else
   log "Signing APK..."
   "$APKSIGNER" sign \
     --ks "$KEYSTORE" --ks-key-alias "$KEY_ALIAS" \
-    --ks-pass "pass:$STORE_PASS" --key-pass "pass:$KEY_PASS" \
+    --ks-pass env:STORE_PASS --key-pass env:KEY_PASS \
     --out "$OUTPUT_APK" "$UNSIGNED_APK"
   OUTPUT="$OUTPUT_APK"
 fi
