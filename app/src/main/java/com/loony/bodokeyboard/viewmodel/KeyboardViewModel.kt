@@ -3,6 +3,8 @@ package com.loony.bodokeyboard.viewmodel
 import android.content.Context
 import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
@@ -13,7 +15,9 @@ import com.loony.bodokeyboard.transliteration.BodoTranslitMappings
 import com.loony.bodokeyboard.transliteration.TransliterationDatabase
 import com.loony.bodokeyboard.transliteration.TransliterationEngine
 import com.loony.bodokeyboard.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -24,6 +28,7 @@ import java.net.URL
 import androidx.lifecycle.viewModelScope
 import java.io.File
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
 
 /**
  * Holds all keyboard state and drives UI recomposition via Compose State.
@@ -34,7 +39,7 @@ class KeyboardViewModel : ViewModel() {
 
     fun initDatabase(context: Context) {
         if (db != null) return
-        db = TransliterationDatabase(context)
+        db = TransliterationDatabase.getInstance(context)
         // Opening/seeding SQLite is disk I/O; keep it off the main thread.
         viewModelScope.launch(Dispatchers.IO) { refreshEngineRules() }
     }
@@ -83,7 +88,7 @@ class KeyboardViewModel : ViewModel() {
         recentEmojis.add(0, emoji)
         if (recentEmojis.size > 35) recentEmojis.removeAt(recentEmojis.size - 1)
         
-        prefs?.edit()?.putString("recent_emojis", recentEmojis.joinToString(","))?.apply()
+        prefs?.edit { putString("recent_emojis", recentEmojis.joinToString(",")) }
     }
 
     // ── GIF panel ─────────────────────────────────────────────────────────────
@@ -102,51 +107,59 @@ class KeyboardViewModel : ViewModel() {
 
     private companion object {
         const val NETWORK_TIMEOUT_MS = 10_000
+        val GIPHY_JSON = Json { ignoreUnknownKeys = true }
     }
 
     fun searchGifs(query: String) {
         lastGifQuery = query
         gifSearchJob?.cancel()
 
-        gifSearchJob = viewModelScope.launch(Dispatchers.IO) {
+        // Runs on Main so every Compose state write below happens on the UI
+        // thread; only the blocking network call hops to IO.
+        gifSearchJob = viewModelScope.launch {
             if (query.isNotEmpty()) {
                 delay(500) // Debounce for search
             }
             _isGifLoading.value = true
             _gifError.value = false
             try {
-                val apiKey = BuildConfig.GIPHY_API_KEY
-                val urlString = if (query.isEmpty()) {
-                    "https://api.giphy.com/v1/gifs/trending?api_key=$apiKey&limit=20&rating=g"
-                } else {
-                    "https://api.giphy.com/v1/gifs/search?api_key=$apiKey&q=$query&limit=20&rating=g"
-                }
-                val url = URL(urlString)
-                val connection = url.openConnection() as HttpURLConnection
-                connection.connectTimeout = NETWORK_TIMEOUT_MS
-                connection.readTimeout = NETWORK_TIMEOUT_MS
-                connection.requestMethod = "GET"
-                connection.connect()
-
-                if (connection.responseCode == 200) {
-                    val jsonString = connection.inputStream.bufferedReader().use { it.readText() }
-                    val response = Json { ignoreUnknownKeys = true }.decodeFromString<GiphyResponse>(jsonString)
-                    _gifs.value = response.data.map {
-                        GifResult(
-                            id = it.id,
-                            url = it.images.fixed_height.url,
-                            previewUrl = it.images.preview_gif.url
-                        )
-                    }
-                } else {
-                    _gifError.value = true
-                }
+                // null = non-200 response
+                val results = withContext(Dispatchers.IO) { fetchGifs(query) }
+                if (results != null) _gifs.value = results else _gifError.value = true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 e.printStackTrace()
                 _gifError.value = true
             } finally {
-                _isGifLoading.value = false
+                // A superseded search must not clear the newer one's spinner.
+                if (coroutineContext.isActive) _isGifLoading.value = false
             }
+        }
+    }
+
+    /** Blocking Giphy request; call on [Dispatchers.IO]. */
+    private fun fetchGifs(query: String): List<GifResult>? {
+        val apiKey = BuildConfig.GIPHY_API_KEY
+        val urlString = if (query.isEmpty()) {
+            "https://api.giphy.com/v1/gifs/trending?api_key=$apiKey&limit=20&rating=g"
+        } else {
+            "https://api.giphy.com/v1/gifs/search?api_key=$apiKey&q=$query&limit=20&rating=g"
+        }
+        val connection = URL(urlString).openConnection() as HttpURLConnection
+        connection.connectTimeout = NETWORK_TIMEOUT_MS
+        connection.readTimeout = NETWORK_TIMEOUT_MS
+        connection.requestMethod = "GET"
+        connection.connect()
+
+        if (connection.responseCode != 200) return null
+        val jsonString = connection.inputStream.bufferedReader().use { it.readText() }
+        return GIPHY_JSON.decodeFromString<GiphyResponse>(jsonString).data.map {
+            GifResult(
+                id = it.id,
+                url = it.images.fixed_height.url,
+                previewUrl = it.images.preview_gif.url
+            )
         }
     }
 
@@ -230,12 +243,12 @@ class KeyboardViewModel : ViewModel() {
 
     val hapticEnabled            = mutableStateOf(true)
     val soundEnabled             = mutableStateOf(false)
-    val keyboardHeightMultiplier = mutableStateOf(1.0f)
+    val keyboardHeightMultiplier = mutableFloatStateOf(1.0f)
     val suggestionsEnabled       = mutableStateOf(true)
 
     // ── Editor info ───────────────────────────────────────────────────────────
 
-    private val _imeAction    = mutableStateOf(EditorInfo.IME_ACTION_DONE)
+    private val _imeAction    = mutableIntStateOf(EditorInfo.IME_ACTION_DONE)
     val imeAction: State<Int> = _imeAction
 
     private val _isEmailField = mutableStateOf(false)
@@ -247,7 +260,7 @@ class KeyboardViewModel : ViewModel() {
     fun updateEditorInfo(info: EditorInfo?) {
         _editorInfo = info
         val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
-        _imeAction.value = if (action == EditorInfo.IME_ACTION_UNSPECIFIED)
+        _imeAction.intValue = if (action == EditorInfo.IME_ACTION_UNSPECIFIED)
             EditorInfo.IME_ACTION_DONE else action
 
         val inputType = info?.inputType ?: 0

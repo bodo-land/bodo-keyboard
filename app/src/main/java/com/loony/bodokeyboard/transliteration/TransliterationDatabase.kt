@@ -14,9 +14,23 @@ import android.database.sqlite.SQLiteOpenHelper
  * Rules with usage_count >= 3 are treated as "stable" and fed into the
  * engine as custom overrides so they take priority over the static mappings.
  */
-class TransliterationDatabase(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
+class TransliterationDatabase private constructor(context: Context) :
+    SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
 
     companion object {
+        @Volatile private var instance: TransliterationDatabase? = null
+
+        /**
+         * One helper per process: the IME and the app's screens (Settings,
+         * Try It) run in the same process, and separate helpers on one
+         * SQLite file risk "database is locked" on concurrent writes.
+         * Deliberately never closed — it lives as long as the process.
+         */
+        fun getInstance(context: Context): TransliterationDatabase =
+            instance ?: synchronized(this) {
+                instance ?: TransliterationDatabase(context.applicationContext).also { instance = it }
+            }
+
         private const val DATABASE_NAME    = "transliteration.db"
         private const val DATABASE_VERSION = 1
         private const val TABLE_NAME       = "learned_rules"

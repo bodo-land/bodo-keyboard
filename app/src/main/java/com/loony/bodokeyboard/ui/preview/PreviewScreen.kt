@@ -47,7 +47,7 @@ fun PreviewView() {
         val prefs = context.getSharedPreferences("keyboard_settings", Context.MODE_PRIVATE)
         viewModel.hapticEnabled.value            = prefs.getBoolean("haptic", true)
         viewModel.soundEnabled.value             = prefs.getBoolean("sound", false)
-        viewModel.keyboardHeightMultiplier.value = prefs.getFloat("height", 1.0f)
+        viewModel.keyboardHeightMultiplier.floatValue = prefs.getFloat("height", 1.0f)
 
         val bodoWords = try {
             context.assets.open("bodo_words.txt").bufferedReader().readLines()

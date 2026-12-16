@@ -13,6 +13,7 @@ import android.view.inputmethod.InputConnection
 import android.widget.FrameLayout
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.*
 import androidx.savedstate.SavedStateRegistry
@@ -37,13 +38,17 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
     override val viewModelStore:      ViewModelStore    get() = store
     override val savedStateRegistry:  SavedStateRegistry get() = savedStateRegistryController.savedStateRegistry
 
-    private val viewModel = KeyboardViewModel()
+    // Obtained through the store (not constructed directly) so store.clear()
+    // in onDestroy runs onCleared() and cancels viewModelScope.
+    private val viewModel: KeyboardViewModel by lazy {
+        ViewModelProvider(this)[KeyboardViewModel::class.java]
+    }
     private lateinit var prefs: SharedPreferences
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
         when (key) {
             "haptic" -> viewModel.hapticEnabled.value             = p.getBoolean("haptic", true)
             "sound"  -> viewModel.soundEnabled.value              = p.getBoolean("sound", false)
-            "height" -> viewModel.keyboardHeightMultiplier.value  = p.getFloat("height", 1.0f)
+            "height" -> viewModel.keyboardHeightMultiplier.floatValue  = p.getFloat("height", 1.0f)
         }
     }
 
@@ -64,7 +69,7 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
     private fun loadSettings() {
         viewModel.hapticEnabled.value            = prefs.getBoolean("haptic", true)
         viewModel.soundEnabled.value             = prefs.getBoolean("sound", false)
-        viewModel.keyboardHeightMultiplier.value = prefs.getFloat("height", 1.0f)
+        viewModel.keyboardHeightMultiplier.floatValue = prefs.getFloat("height", 1.0f)
     }
 
     private fun loadWordLists() {
@@ -200,7 +205,7 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
 
         // Rich Content (GIF) handling
         if (key.startsWith("content://")) {
-            handleGifCommit(android.net.Uri.parse(key))
+            handleGifCommit(key.toUri())
             return
         }
 
