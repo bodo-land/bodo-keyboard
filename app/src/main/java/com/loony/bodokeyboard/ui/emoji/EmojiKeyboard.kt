@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -80,6 +79,9 @@ fun EmojiKeyboard(viewModel: KeyboardViewModel, onKeyClick: (String) -> Unit) {
     
     var searchQuery by remember { mutableStateOf("") }
     var isSearching by remember { mutableStateOf(false) }
+    // Shift for the search keyboard only — sharing the main keyboard's
+    // shift/caps state leaked it back into the main layout after searching.
+    var searchShift by remember { mutableStateOf(false) }
     
     // Skin tone state
     var longPressedEmoji by remember { mutableStateOf<String?>(null) }
@@ -353,20 +355,19 @@ fun EmojiKeyboard(viewModel: KeyboardViewModel, onKeyClick: (String) -> Unit) {
                 ) {
                     KeyboardRows(
                         rows       = EnglishLayout(
-                            isShifted    = viewModel.isShifted.value || viewModel.isCapsLock.value,
+                            isShifted    = searchShift,
                             isEmailField = false
                         ).rows().dropLast(1), // drop the SYM/EMOJI_SWITCH/ENTER row — not meaningful while searching
                         mode       = KeyboardMode.ENGLISH,
-                        isCapsLock = viewModel.isCapsLock.value,
+                        isCapsLock = false,
                         viewModel  = viewModel,
-                        showHints  = true,
                         onKeyClick = { key ->
                             when (key) {
-                                "SHIFT"     -> viewModel.toggleShift()
+                                "SHIFT"     -> searchShift = !searchShift
                                 "BACKSPACE" -> searchQuery = searchQuery.dropLast(1)
                                 else -> {
                                     searchQuery += key
-                                    viewModel.autoResetShift()
+                                    searchShift = false
                                 }
                             }
                         }
@@ -423,7 +424,7 @@ fun EmojiKeyboard(viewModel: KeyboardViewModel, onKeyClick: (String) -> Unit) {
             } else {
                 // ── Gboard Style Bottom Action Bar ────────────────────────────
                 // ABC and Backspace are plain icons at the edges; the four
-                // mode buttons in between (Emoji/GIF/Stickers/Emoticons) are
+                // mode buttons in between (Emoji/GIF) are
                 // equal-width pills — same size, same gap, filling the space
                 // between them evenly, like a segmented control.
                 Row(
@@ -457,12 +458,6 @@ fun EmojiKeyboard(viewModel: KeyboardViewModel, onKeyClick: (String) -> Unit) {
                         BottomBarPill(modifier = Modifier.weight(1f), onClick = { onKeyClick("GIF_SWITCH") }) {
                             Text(text = "GIF", color = ToolTxt, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
-                        BottomBarPill(modifier = Modifier.weight(1f), onClick = { /* stickers */ }) {
-                            Icon(Icons.Default.StickyNote2, contentDescription = "Stickers", tint = ToolTxt, modifier = Modifier.size(22.dp))
-                        }
-                        BottomBarPill(modifier = Modifier.weight(1f), onClick = { /* emoticons */ }) {
-                            Text(text = ":-)", color = ToolTxt, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        }
                     }
 
                     KeyButton(
@@ -494,7 +489,7 @@ private val EMOJI_CATEGORY_NAMES = listOf(
     "Activities", "Travel & places", "Objects", "Symbols"
 )
 
-/** One of the equal-width mode pills in the bottom action bar (Emoji/GIF/Stickers/Emoticons). */
+/** One of the equal-width mode pills in the bottom action bar (Emoji/GIF). */
 @Composable
 private fun BottomBarPill(
     modifier: Modifier = Modifier,

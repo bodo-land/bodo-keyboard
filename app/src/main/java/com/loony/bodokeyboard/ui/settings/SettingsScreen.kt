@@ -2,7 +2,6 @@ package com.loony.bodokeyboard.ui.settings
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,12 +23,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardAlt
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SpaceBar
@@ -64,6 +61,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.loony.bodokeyboard.ui.theme.Accent
 import com.loony.bodokeyboard.ui.theme.DivLine
@@ -143,7 +142,7 @@ fun SettingsView() {
                 title    = "Vibration",
                 subtitle = "Haptic feedback on each keypress",
                 checked  = haptic
-            ) { haptic = it; prefs.edit().putBoolean("haptic", it).apply() }
+            ) { haptic = it; prefs.edit { putBoolean("haptic", it) } }
 
             Divider()
 
@@ -152,7 +151,7 @@ fun SettingsView() {
                 title    = "Sound on keypress",
                 subtitle = "Click sound when typing",
                 checked  = sound
-            ) { sound = it; prefs.edit().putBoolean("sound", it).apply() }
+            ) { sound = it; prefs.edit { putBoolean("sound", it) } }
 
             Divider()
 
@@ -161,7 +160,7 @@ fun SettingsView() {
                 title    = "Popup on keypress",
                 subtitle = "Show a preview of the key above your finger",
                 checked  = popupPreview
-            ) { popupPreview = it; prefs.edit().putBoolean("popup_preview", it).apply() }
+            ) { popupPreview = it; prefs.edit { putBoolean("popup_preview", it) } }
 
             Divider()
 
@@ -170,7 +169,7 @@ fun SettingsView() {
                 title    = "Double-space for period",
                 subtitle = "Quickly insert a period by tapping space twice",
                 checked  = dblSpacePeriod
-            ) { dblSpacePeriod = it; prefs.edit().putBoolean("double_space_period", it).apply() }
+            ) { dblSpacePeriod = it; prefs.edit { putBoolean("double_space_period", it) } }
         }
 
         Spacer(Modifier.height(20.dp))
@@ -183,7 +182,7 @@ fun SettingsView() {
                 title    = "Show suggestion strip",
                 subtitle = "Display word suggestions above the keyboard",
                 checked  = suggestions
-            ) { suggestions = it; prefs.edit().putBoolean("suggestions", it).apply() }
+            ) { suggestions = it; prefs.edit { putBoolean("suggestions", it) } }
 
             Divider()
 
@@ -192,7 +191,7 @@ fun SettingsView() {
                 title    = "Auto-capitalize",
                 subtitle = "Capitalize the first letter of each sentence",
                 checked  = autoCaps
-            ) { autoCaps = it; prefs.edit().putBoolean("auto_caps", it).apply() }
+            ) { autoCaps = it; prefs.edit { putBoolean("auto_caps", it) } }
 
             Divider()
 
@@ -201,15 +200,8 @@ fun SettingsView() {
                 title    = "Next-word suggestions",
                 subtitle = "Suggest words based on previously typed text",
                 checked  = nextWord
-            ) { nextWord = it; prefs.edit().putBoolean("next_word_suggestions", it).apply() }
+            ) { nextWord = it; prefs.edit { putBoolean("next_word_suggestions", it) } }
 
-            Divider()
-
-            ActionRow(
-                icon     = Icons.AutoMirrored.Filled.MenuBook,
-                title    = "Personal dictionary",
-                subtitle = "View and manage your saved words"
-            ) { /* future */ }
         }
 
         Spacer(Modifier.height(20.dp))
@@ -247,7 +239,7 @@ fun SettingsView() {
                 Spacer(Modifier.height(4.dp))
                 Slider(
                     value         = height,
-                    onValueChange = { height = it; prefs.edit().putFloat("height", it).apply() },
+                    onValueChange = { height = it; prefs.edit { putFloat("height", it) } },
                     valueRange    = 0.8f..1.3f,
                     steps         = 4,
                     colors        = SliderDefaults.colors(
@@ -270,15 +262,8 @@ fun SettingsView() {
                 title    = "Show key hints",
                 subtitle = "Display secondary characters in the corner of keys",
                 checked  = showHints
-            ) { showHints = it; prefs.edit().putBoolean("show_hints", it).apply() }
+            ) { showHints = it; prefs.edit { putBoolean("show_hints", it) } }
 
-            Divider()
-
-            ActionRow(
-                icon     = Icons.Default.KeyboardAlt,
-                title    = "Keyboard theme",
-                subtitle = "Dark"
-            ) { /* future */ }
         }
 
         Spacer(Modifier.height(20.dp))
@@ -291,7 +276,7 @@ fun SettingsView() {
                 title    = "Learn from typed text",
                 subtitle = "Improve suggestions based on your writing style",
                 checked  = learnWords
-            ) { learnWords = it; prefs.edit().putBoolean("learn_words", it).apply() }
+            ) { learnWords = it; prefs.edit { putBoolean("learn_words", it) } }
 
             Divider()
 
@@ -341,7 +326,7 @@ fun SettingsView() {
                 subtitle = ""
             ) {
                 runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://bodokey.app/privacy")))
+                    context.startActivity(Intent(Intent.ACTION_VIEW, "https://bodokey.app/privacy".toUri()))
                 }
             }
 
@@ -353,17 +338,10 @@ fun SettingsView() {
                 subtitle = ""
             ) {
                 runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("mailto:feedback@bodokey.app")))
+                    context.startActivity(Intent(Intent.ACTION_VIEW, "mailto:feedback@bodokey.app".toUri()))
                 }
             }
 
-            Divider()
-
-            ActionRow(
-                icon     = Icons.AutoMirrored.Filled.MenuBook,
-                title    = "Open Source Licenses",
-                subtitle = ""
-            ) { /* future */ }
         }
 
         Spacer(Modifier.height(40.dp))

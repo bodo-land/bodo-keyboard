@@ -42,7 +42,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -67,11 +70,11 @@ import kotlin.math.abs
 @Composable
 fun KeyButton(
     key: String,
-    hint: String? = null,
-    modifier: Modifier = Modifier,
     mode: KeyboardMode,
     isCapsLock: Boolean,
     viewModel: KeyboardViewModel?,
+    modifier: Modifier = Modifier,
+    hint: String? = null,
     onSpaceDrag: (Int) -> Unit = {},
     onLongPress: ((String) -> Unit)? = null,
     onClick: () -> Unit
@@ -131,7 +134,11 @@ fun KeyButton(
     }
 
     // change: key_height
-    val height = 42.dp * (viewModel?.keyboardHeightMultiplier?.value ?: 1f)
+    val height = 42.dp * (viewModel?.keyboardHeightMultiplier?.floatValue ?: 1f)
+    // The popup is 1.8× key height, anchored at the key's top; lifting it by
+    // 0.8× makes its bottom edge sit on the key's bottom edge at any density.
+    val popupLift = with(LocalDensity.current) { (height * 0.8f).roundToPx() }
+    val isSpaceKey = key == "SPACE" || key == " "
 
     val icon: ImageVector? = when (key) {
         "BACKSPACE"    -> Icons.AutoMirrored.Filled.Backspace
@@ -184,6 +191,8 @@ fun KeyButton(
             .height(height)
             .clip(if (isPill) PillShape else KeyShape)
             .background(bgColor)
+            // The space key's label is often blank; give screen readers a name.
+            .then(if (isSpaceKey) Modifier.semantics { contentDescription = "Space" } else Modifier)
             .then(
                 if (key == "SPACE") Modifier.pointerInput(Unit) {
                     detectHorizontalDragGestures(
@@ -207,10 +216,10 @@ fun KeyButton(
                 onLongClick       = stableOnLongClick,
             )
     ) {
-        if (isPressed && !isSpecial && !isEnter && key != "SPACE") {
+        if (isPressed && !isSpecial && !isEnter && !isSpaceKey) {
             Popup(
                 alignment = Alignment.TopCenter,
-                offset = IntOffset(0, -110) // Adjust based on key height
+                offset = IntOffset(0, -popupLift)
             ) {
                 Box(
                     modifier = Modifier
@@ -236,6 +245,7 @@ fun KeyButton(
                     "BACKSPACE" -> "Backspace"
                     "ENTER"     -> "Enter"
                     "SHIFT"     -> "Shift"
+                    "EMOJI_SWITCH" -> "Emoji"
                     else        -> null
                 },
                 tint               = contentColor,

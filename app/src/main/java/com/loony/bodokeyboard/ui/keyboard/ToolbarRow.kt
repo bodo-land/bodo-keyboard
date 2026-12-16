@@ -17,7 +17,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.EmojiEmotions
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -95,7 +94,7 @@ internal fun ToolbarRow(
             ToolBtn(icon = Icons.AutoMirrored.Filled.Assignment, contentDescription = "Paste") { onKeyClick("PASTE") }
         }
 
-        // Divider and more
+        // Divider and settings
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
@@ -104,7 +103,6 @@ internal fun ToolbarRow(
                     .background(DividerC)
             )
             ToolBtn(icon = Icons.Default.MoreHoriz, contentDescription = "Open settings") { onKeyClick("SETTINGS_OPEN") }
-            ToolBtn(icon = Icons.Default.Mic, contentDescription = "Voice input") { /* voice */ }
         }
     }
 }

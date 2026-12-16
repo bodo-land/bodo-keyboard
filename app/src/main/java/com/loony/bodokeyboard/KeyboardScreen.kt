@@ -90,22 +90,25 @@ private class BodoLayout(
     private val isEmailField: Boolean
 ) : KeyboardLayout {
 
+    // "'" is part of Bodo spelling (बर', बड') — ASCII, to match bodo_words.txt.
     private val bottomRow = if (isEmailField)
-        listOf("SYM", ",", "SPACE", "@", "ENTER")
+        listOf("SYM", ",", "EMOJI_SWITCH", "SPACE", "@", "ENTER")
     else
-        listOf("SYM", ",", "SPACE", "।", "ENTER")
+        listOf("SYM", ",", "EMOJI_SWITCH", "SPACE", "'", "।", "ENTER")
 
+    // Rows are padded with half-key spacers (isRow2) so every row spans
+    // 10 key-widths and columns line up: SHIFT/BACKSPACE weigh 1.5 each.
     override fun rows() = if (isShifted) listOf(
         KeyRowModel(keys = listOf("अ","आ","इ","ई","उ","ऊ","ऋ","ए","ऐ","ओ","औ")),
         KeyRowModel(keys = listOf("ा","ि","ी","ु","ू","ृ","े","ै","ो","ौ")),
         KeyRowModel(keys = listOf("ं","ः","ँ","्","।","॥","०","१","२","३")),
-        KeyRowModel(keys = listOf("SHIFT","४","५","६","७","८","९","BACKSPACE")),
+        KeyRowModel(keys = listOf("SHIFT","४","५","६","७","८","९","BACKSPACE"), isRow2 = true),
         KeyRowModel(keys = bottomRow)
     ) else listOf(
         KeyRowModel(keys = listOf("क","ख","ग","घ","ङ","च","छ","ज","झ","ञ")),
         KeyRowModel(keys = listOf("ट","ठ","ड","ढ","ण","त","थ","द","ध","न")),
-        KeyRowModel(keys = listOf("प","फ","ब","भ","म","य","र","ल","व")),
-        KeyRowModel(keys = listOf("SHIFT","श","ष","स","ह","ड़","ढ़","क्ष","BACKSPACE"), isRow2 = true),
+        KeyRowModel(keys = listOf("प","फ","ब","भ","म","य","र","ल","व"), isRow2 = true),
+        KeyRowModel(keys = listOf("SHIFT","श","ष","स","ह","ड़","ढ़","क्ष","BACKSPACE")),
         KeyRowModel(keys = bottomRow)
     )
 }
@@ -141,6 +144,13 @@ private fun alternatesFor(key: String): List<String> {
     val alts = ALTERNATE_CHARS[lower] ?: return emptyList()
     return if (key == lower) alts else alts.map { it.uppercase() }
 }
+
+/**
+ * What a long-press on [key] offers: its number hint first (when hints are
+ * shown, so the "1"…"0" printed on q…p is actually typeable), then accents.
+ */
+private fun longPressOptions(key: String, withDigit: Boolean): List<String> =
+    listOfNotNull(if (withDigit) getHint(key) else null) + alternatesFor(key)
 
 private fun resolveLayout(state: KeyboardState): KeyboardLayout = when {
     state.mode == KeyboardMode.NUMERIC -> NumericLayout()
@@ -194,6 +204,7 @@ private fun KeyboardContent(
 ) {
     val layout = remember(state) { resolveLayout(state) }
     var longPressedKey by remember { mutableStateOf<String?>(null) }
+    val showHints = state.isQwerty && !state.isSymbols
 
     Column(
         modifier = Modifier
@@ -204,7 +215,7 @@ private fun KeyboardContent(
             SuggestionBar(
                 suggestions = viewModel.suggestions.value,
                 longPressKey = longPressedKey,
-                longPressAlts = longPressedKey?.let { alternatesFor(it) } ?: emptyList(),
+                longPressAlts = longPressedKey?.let { longPressOptions(it, showHints) } ?: emptyList(),
                 onSuggestion = onSuggestionClick,
                 onAlternate = { alt -> onKeyClick(alt); longPressedKey = null },
                 onDismissAlts = { longPressedKey = null }
@@ -217,9 +228,9 @@ private fun KeyboardContent(
             onKeyClick = onKeyClick
         )
 
-        // The settings/mic icons sit at the toolbar's far right, directly
-        // above "o"/"p" — a bare 4dp here left only ~8dp between the icon's
-        // touch target and the key row above it, easy to fat-finger.
+        // The settings icon sits at the toolbar's far right, directly above
+        // "o"/"p" — a bare 4dp here left only ~8dp between the icon's touch
+        // target and the key row above it, easy to fat-finger.
         Spacer(Modifier.height(12.dp))
 
         KeyboardRows(
@@ -228,13 +239,13 @@ private fun KeyboardContent(
             isCapsLock  = state.isCapsLock,
             viewModel   = viewModel,
             onKeyClick  = onKeyClick,
+            modifier    = Modifier.padding(horizontal = 4.dp),
             onSpaceDrag = onSpaceDrag,
-            // Only keys with accented alternates get a long-press handler —
-            // SPACE needs its drag gesture free of competing long-click
-            // detection, and BACKSPACE already auto-repeats on hold.
+            // Only keys with long-press options (number hint or accents) get
+            // a long-press handler — SPACE needs its drag gesture free of
+            // competing long-click detection, and BACKSPACE auto-repeats.
             onLongPressKey = { longPressedKey = it },
-            showHints      = state.isQwerty && !state.isSymbols,
-            modifier       = Modifier.padding(horizontal = 4.dp)
+            showHints      = showHints
         )
     }
 }
@@ -252,10 +263,10 @@ fun KeyboardRows(
     isCapsLock: Boolean,
     viewModel: KeyboardViewModel,
     onKeyClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
     onSpaceDrag: (Int) -> Unit = {},
     onLongPressKey: ((String) -> Unit)? = null,
-    showHints: Boolean = false,
-    modifier: Modifier = Modifier
+    showHints: Boolean = false
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -274,11 +285,13 @@ fun KeyboardRows(
             ) {
                 if (row.isRow2) Spacer(Modifier.weight(0.5f))
 
+                val isHintRow = showHints && rows.first() == row
                 row.keys.forEach { key ->
-                    val hasAlternates = onLongPressKey != null && alternatesFor(key).isNotEmpty()
+                    val hasAlternates = onLongPressKey != null &&
+                        longPressOptions(key, isHintRow).isNotEmpty()
                     KeyButton(
                         key = key,
-                        hint = if (showHints && rows.first() == row) getHint(key) else null,
+                        hint = if (isHintRow) getHint(key) else null,
                         modifier = Modifier
                             .weight(keyWeight(key, mode))
                             .padding(horizontal = row.horizontalSpacing / 2),
