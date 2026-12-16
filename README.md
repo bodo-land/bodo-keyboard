@@ -30,10 +30,39 @@ The transliteration engine follows standard phonetic rules for Bodo:
 
 ## 📥 Installation & Setup
 
-1. **Build the APK:** Open the project in Android Studio and run `app`.
+1. **Build the APK:** Open the project in Android Studio and run `app`
+   (or `./scripts/install-dev.sh` to build and install a debug build over USB).
 2. **Enable Keyboard:** Open the Bodo Keyboard app and follow **Step 1** to enable "Bodo Keyboard" in System Settings.
 3. **Select Keyboard:** Follow **Step 2** to select "Bodo Keyboard" as your active input method.
 4. **Start Typing:** Open any app (WhatsApp, Notes, etc.) and start typing in Bodo!
+
+## 🔧 Configuration
+
+### GIF search (Giphy API key)
+
+GIF search needs a Giphy API key. Get one from the
+[Giphy developer dashboard](https://developers.giphy.com/dashboard/) and add it
+to `local.properties` in the project root (this file is gitignored):
+
+```properties
+GIPHY_API_KEY=your-key-here
+```
+
+Without a key the app still builds, but the GIF panel shows "Couldn't load GIFs".
+
+### Release signing
+
+Release builds are signed with `app/bodokeyboard-release.keystore`. Its password
+lives in `.env` in the project root; both files are gitignored and must never
+be committed. Copy `.env.example` to `.env` and fill it in, then run:
+
+```bash
+./scripts/install-prod.sh        # build, sign and install on a USB device
+./build-release.sh --no-install  # build and sign only
+```
+
+Keep a safe backup of the keystore and `.env`: without them you can't ship
+updates to installed copies of the app.
 
 ## 🤝 Contributing
 

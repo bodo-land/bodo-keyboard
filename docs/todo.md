@@ -9,15 +9,12 @@ Severity: 🔴 critical · 🟠 functional bug · 🟡 build / release / complia
 
 ## 🔴 Critical
 
-### 1. Release signing key has leaked
-- [x] Generate a new release keystore (alias `bodo-keyboard`, RSA 4096). If an old build was ever published, use Play App Signing's key upgrade instead.
-- [x] Remove the hardcoded password from [build-release.sh](../build-release.sh). Both release scripts now read signing secrets from the gitignored `.env` (template: [.env.example](../.env.example)), and `build-release.sh` passes them to `keytool`/`apksigner` through environment variables instead of command-line arguments.
+### 1. Signing key rotation follow-up
 - [ ] Back up `app/bodokeyboard-release.keystore` and `.env` somewhere safe outside the repo. Losing either one means you can never ship an update.
-- [x] Purge `app/bodokeyboard-release.keystore` and the password from `main`'s history (`git filter-repo`) and force-push it (2026-12-16; `main` now ends at `abf7049`).
-- [x] Delete `origin/toolbar-redesign`, which still held the old keystore and password (2026-12-16).
 - [ ] Anyone with an existing clone must re-clone, or reset to the new `main`. Old clones and forks still contain the old key; GitHub support can purge any cached copies of the old commits.
+- [ ] If a build signed with the old key was ever published, use Play App Signing's key upgrade so existing installs can update.
 
-**Why:** the keystore was committed in `b9846f5` and is still in the history of `origin/main` and `origin/toolbar-redesign`. The password committed in `build-release.sh` opens it. Anyone with repo access can sign APKs that install as updates to this app.
+**Why:** the old keystore and its password leaked through git history. History has been purged, a new keystore generated, and signing secrets moved to the gitignored `.env` (see [.env.example](../.env.example)), but copies of the old key may survive outside this repo.
 
 ### 2. Transliteration mode can't be reached
 - [ ] Add a toolbar button (or a long-press on the language key) that sends `TRANSLIT_TOGGLE`.
@@ -117,7 +114,6 @@ The keyboard only reads `haptic`, `sound` and `height`. These are saved in [Sett
 - [ ] **Unsigned AAB.** `build-release.sh --aab` produces an unsigned bundle. Fixed by removing the script (item 1); add a `signingConfig` read from env/`.env` if Gradle signing is wanted.
 - [ ] **No minification.** Turn on `isMinifyEnabled` and `isShrinkResources` for release. `material-icons-extended` without R8 inflates the APK considerably. Add keep rules for kotlinx-serialization.
 - [ ] **Giphy key and attribution.** The `GIPHY_API_KEY` in BuildConfig can be pulled out of the APK; use a restricted key or a proxy. Add the "Powered by GIPHY" credit that Giphy requires.
-- [ ] **Backups.** `allowBackup=true` with template rules sends the learned-words database and recent emoji to the cloud. Exclude `transliteration.db`, or disable backup ([backup_rules.xml](../app/src/main/res/xml/backup_rules.xml), [data_extraction_rules.xml](../app/src/main/res/xml/data_extraction_rules.xml)).
 - [ ] **Network-access disclosure.** An internet-capable keyboard must disclose in its privacy policy that GIF search queries are sent to Giphy.
 - [ ] **Dependencies:**
   - [ ] Move `lifecycle-service` and `kotlinx-serialization-json` into `libs.versions.toml`.
@@ -132,18 +128,6 @@ The keyboard only reads `haptic`, `sound` and `height`. These are saved in [Sett
 
 ## ⚪ Minor
 
-- [ ] **Buttons that do nothing:** Mic ([ToolbarRow.kt:107](../app/src/main/java/com/loony/bodokeyboard/ui/keyboard/ToolbarRow.kt#L107)), Stickers, Emoticons, Personal dictionary, Keyboard theme, Open-source licenses. Implement or hide them.
-- [ ] **Number hints don't work.** The hints on q–p (1–0) do nothing on long-press. Make long-press type the number, or remove the hints.
-- [ ] **Key popup position.** The popup offset is in raw pixels (`IntOffset(0, -110)`). Convert from dp.
-- [ ] **Bodo layout:**
-  - [ ] Rows 3 and 4 don't line up (`isRow2` is set on the wrong row).
-  - [ ] There's no apostrophe key, even though Bodo spelling uses one.
-  - [ ] There's no emoji key in the bottom row.
-- [ ] **Accessibility.** Some keys have no accessible label: the English space key and the emoji icon key.
-- [ ] **Shared Shift state.** The emoji search keyboard shares Shift/Caps state with the main keyboard.
-- [ ] **View model is never cleared.** `BodoIME` creates its `KeyboardViewModel` directly, so `store.clear()` never cancels its coroutine scope or closes the database. Get it through `ViewModelProvider(this)`.
-- [ ] **Threading.** Several Compose state values are written from `Dispatchers.IO` (GIF loading/error/results). Switch to `Main` before writing.
-- [ ] **Two database instances in one process.** The settings/preview screens and the keyboard each open their own SQLiteOpenHelper on the same database. Share one instance.
-- [ ] **Seed data needs a native speaker's review.** `w` maps to `ो` in `nwng→नों` but to `ु` in `hwn→हुन` and `gwdan→गुदान`. `labw→लाबों` adds an anusvara not in the input. `zau→जाउ` vs `rao→राव` is inconsistent ([TransliterationDatabase.kt:58-113](../app/src/main/java/com/loony/bodokeyboard/transliteration/TransliterationDatabase.kt#L58-L113)).
-- [ ] **Lint warnings:** the round and square launcher icons are duplicates (`IconDuplicates`), the launcher shape is flagged (`IconLauncherShape`), there are 5 unused resources, and 14 `UseKtx` suggestions.
-- [ ] **README** should explain how to turn on transliteration once item 2 is fixed, and document the `GIPHY_API_KEY` entry in `local.properties`.
+- [ ] **Seed data needs a native speaker's review.** `w` maps to `ो` in `nwng→नों` but to `ु` in `hwn→हुन` and `gwdan→गुदान`. `labw→लाबों` adds an anusvara not in the input. `zau→जाउ` vs `rao→राव` is inconsistent ([TransliterationDatabase.kt](../app/src/main/java/com/loony/bodokeyboard/transliteration/TransliterationDatabase.kt), `seedInitialRules`).
+- [ ] **Launcher icon artwork** (`IconLauncherShape` lint). The legacy PNG icons fill the whole square; this needs redrawn artwork with transparent margins, ideally as an adaptive icon (`mipmap-anydpi-v26`).
+- [ ] **README** should explain how to turn on transliteration once item 2 is fixed.
