@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -91,11 +92,20 @@ fun KeyButton(
     val currentOnSpaceDrag by rememberUpdatedState(onSpaceDrag)
     val currentView by rememberUpdatedState(view)
 
+    // Set once backspace auto-repeat has fired during the current press, so
+    // the click that combinedClickable still delivers on release is dropped
+    // instead of deleting one character too many.
+    val repeatFired = remember { mutableStateOf(false) }
+
     val stableOnClick = remember {
         {
-            if (viewModel?.hapticEnabled?.value == true)
-                currentView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            currentOnClick()
+            if (repeatFired.value) {
+                repeatFired.value = false
+            } else {
+                if (viewModel?.hapticEnabled?.value == true)
+                    currentView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                currentOnClick()
+            }
         }
     }
 
@@ -113,9 +123,13 @@ fun KeyButton(
 
     LaunchedEffect(isPressed) {
         if (isPressed && key == "BACKSPACE") {
+            // Reset per press: a hold that ended off-key delivers no click,
+            // so a stale flag would otherwise swallow the next real tap.
+            repeatFired.value = false
             delay(400)
+            repeatFired.value = true
             while (true) {
-                onClick()
+                currentOnClick()
                 delay(60)
             }
         }

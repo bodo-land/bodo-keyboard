@@ -113,12 +113,17 @@ private class BodoLayout(
     )
 }
 
+/**
+ * Number / phone pad: a 5-column grid (every key weighs 1). The left column
+ * carries the phone symbols, the right one the sign key, space and
+ * backspace; "," and "." sit either side of 0 for decimal input.
+ */
 private class NumericLayout : KeyboardLayout {
     override fun rows() = listOf(
-        KeyRowModel(keys = listOf("1", "2", "3"), isRow2 = true),
-        KeyRowModel(keys = listOf("4", "5", "6"), isRow2 = true),
-        KeyRowModel(keys = listOf("7", "8", "9"), isRow2 = true),
-        KeyRowModel(keys = listOf("ABC", "SPACE", "0", "BACKSPACE", "ENTER"))
+        KeyRowModel(keys = listOf("+", "1", "2", "3", "-")),
+        KeyRowModel(keys = listOf("*", "4", "5", "6", "SPACE")),
+        KeyRowModel(keys = listOf("#", "7", "8", "9", "BACKSPACE")),
+        KeyRowModel(keys = listOf("ABC", ",", "0", ".", "ENTER"))
     )
 }
 
@@ -317,12 +322,7 @@ private fun getHint(key: String): String? = when(key.lowercase()) {
 }
 
 private fun keyWeight(key: String, mode: KeyboardMode): Float {
-    if (mode == KeyboardMode.NUMERIC) {
-        return when (key) {
-            "ABC", "ENTER" -> 0.5f
-            else -> 1f
-        }
-    }
+    if (mode == KeyboardMode.NUMERIC) return 1f
     return when (key) {
         "SPACE" -> 4f
         "ENTER" -> 1.5f

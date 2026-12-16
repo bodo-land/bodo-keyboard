@@ -1,5 +1,6 @@
 package com.loony.bodokeyboard.ui.preview
 
+import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
@@ -97,7 +98,7 @@ fun PreviewView() {
         // ── Keyboard ──────────────────────────────────────────────────────────
         KeyboardScreen(
             viewModel = viewModel,
-            onKeyClick = { key -> handlePreviewKey(key, viewModel, text) { text = it } },
+            onKeyClick = { key -> handlePreviewKey(key, context, viewModel, text) { text = it } },
             onSuggestionClick = { word ->
                 val lastSpace = text.lastIndexOf(' ')
                 text = if (lastSpace != -1) text.substring(0, lastSpace + 1) + word + " "
@@ -112,6 +113,7 @@ fun PreviewView() {
 /** Processes a key press in the preview screen, updating [text] via [onTextChange]. */
 private fun handlePreviewKey(
     key: String,
+    context: Context,
     viewModel: KeyboardViewModel,
     text: String,
     onTextChange: (String) -> Unit
@@ -177,7 +179,23 @@ private fun handlePreviewKey(
             viewModel.setMode(KeyboardMode.GIF)
         }
         "SETTINGS_OPEN" -> { /* handled by parent tab navigation */ }
+        // There is no keyboard window to collapse inside the app itself.
+        "COLLAPSE" -> {}
+        "SUGGESTION_TOGGLE" -> {
+            viewModel.suggestionsEnabled.value = !viewModel.suggestionsEnabled.value
+        }
+        "PASTE" -> {
+            val flushed = if (viewModel.isTranslitMode()) viewModel.flushTranslit() else ""
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clip = clipboard.primaryClip
+            val pasted = if (clip != null && clip.itemCount > 0)
+                clip.getItemAt(0).coerceToText(context)?.toString().orEmpty() else ""
+            onTextChange(text + flushed + pasted)
+        }
         else -> {
+            // A picked GIF arrives as a content:// (or http) URI; the plain-text
+            // preview can't show it, so drop it rather than typing the URI.
+            if (key.startsWith("content://") || key.startsWith("http")) return
             if (viewModel.isTranslitMode() && key.length == 1 && key[0].isLetter()) {
                 val result = viewModel.feedTranslit(key[0])
                 val bufLen = viewModel.translitBuffer.value.length

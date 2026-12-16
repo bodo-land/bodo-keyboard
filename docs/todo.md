@@ -1,7 +1,7 @@
 # Bodo Keyboard — TODO
 
 Issues found in a full audit of the project (2026-12-16). Ordered by priority.
-Line numbers refer to the code at commit `4303336`.
+Line numbers are from the original audit and may have drifted; search by the quoted names.
 
 Severity: 🔴 critical · 🟠 functional bug · 🟡 build / release / compliance · ⚪ minor
 
@@ -53,15 +53,10 @@ The keyboard only reads `haptic`, `sound` and `height`. These are saved in [Sett
       (variation == EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
        variation == EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
   ```
-- [ ] **Double-space adds periods by mistake.** `lastSpaceTime` is never reset when other keys are pressed, so typing "a" quickly between two spaces gives "I am a. cat" ([BodoIME.kt:257](../app/src/main/java/com/loony/bodokeyboard/BodoIME.kt#L257)). Reset it on every non-space key.
 - [ ] **Double-space after Devanagari.** Vowel signs (e.g. `ा`) aren't counted as letters, so double-space doesn't work after most Bodo words. Consider inserting `।` instead of `.` in Bodo mode.
-- [ ] **Backspace with text selected** deletes the character before the selection instead of the selection ([BodoIME.kt:227](../app/src/main/java/com/loony/bodokeyboard/BodoIME.kt#L227)). If the selection is non-empty, call `commitText("", 1)`.
-- [ ] **Holding backspace deletes one extra character** when released. The auto-repeat loop runs, and then the click also fires on release ([KeyButton.kt:111-119](../app/src/main/java/com/loony/bodokeyboard/ui/keyboard/KeyButton.kt#L111-L119)). Skip the click if auto-repeat has started.
 - [ ] **Auto-capitalize breaks transliteration.** Capital letters mean different characters there: at the start of a field `i` becomes `य` instead of `इ`, and `o` becomes `व` ([BodoIME.kt:424](../app/src/main/java/com/loony/bodokeyboard/BodoIME.kt#L424)). Exclude `TRANSLIT` from auto-cap.
 - [ ] **The transliteration buffer isn't reset when the cursor moves.** In `onUpdateSelection`, if `newSelStart != candidatesEnd`, flush or clear the buffer and call `finishComposingText()`. Do the same before `moveCursor`.
 - [ ] **`moveCursor` uses the wrong position.** `extracted.selectionStart` is relative to `extracted.startOffset`, so cursor dragging is wrong in long documents. It can also split surrogate pairs ([BodoIME.kt:517-522](../app/src/main/java/com/loony/bodokeyboard/BodoIME.kt#L517-L522)).
-- [ ] **Number pad is missing keys.** Add `.`, `-`, `,` for `TYPE_NUMBER_FLAG_DECIMAL` / `SIGNED` fields and `+ * #` for phone fields ([KeyboardScreen.kt:113-120](../app/src/main/java/com/loony/bodokeyboard/KeyboardScreen.kt#L113-L120)). Also handle `TYPE_CLASS_DATETIME`.
-- [ ] **Paste can crash.** `primaryClip?.getItemAt(0)` throws on an empty clip. Check `itemCount`, and use `coerceToText()`.
 - [ ] **Word delete stops only at spaces.** `BACKSPACE_WORD` ignores newlines as word boundaries.
 - [ ] **Enter ignores `IME_FLAG_NO_ENTER_ACTION`.** It should insert a newline when that flag is set.
 
@@ -73,15 +68,14 @@ The keyboard only reads `haptic`, `sound` and `height`. These are saved in [Sett
 - [ ] **`bodo_words.txt` is tiny** (162 words). Expand it.
 - [ ] **The winning learned rule is random.** `getStableRules` has no `ORDER BY`, so when one Latin word maps to several outputs, which one wins is arbitrary. Order by `usage_count ASC` so the highest count wins ([TransliterationDatabase.kt:204](../app/src/main/java/com/loony/bodokeyboard/transliteration/TransliterationDatabase.kt#L204)).
 - [ ] **`getLearnedRules` uses `LIKE` without escaping.** `_` and `%` act as wildcards (and `_` is a transliteration key). Escape them, or use `substr(latin, 1, n) = ?`.
-- [ ] **"Clear learned words" doesn't reach the running keyboard.** Settings uses its own view model, so the keyboard's engine keeps the old rules. Refresh the rules from the database in `onStartInputView`, or share one database/engine instance across the process.
+- [ ] **"Clear learned words" doesn't reach the running keyboard.** Settings uses its own view model, so the keyboard's engine keeps the old rules. The database is now shared across the process, but each view model has its own engine. Refresh the engine's rules from the database in `onStartInputView`.
 - [ ] **Component learning is dead code.** In `learnTransliteration`, every component equals the engine default, so `learn()` returns early every time. Remove it or rework it.
-- [ ] **Unused database methods.** `updateRule`, `deleteRule` and `getAllRules` are never called. `updateRule` would also crash on a `UNIQUE` conflict. Either wire them to the "Personal dictionary" screen or delete them.
+- [ ] **Unused database methods.** `updateRule`, `deleteRule` and `getAllRules` are never called. `updateRule` would also crash on a `UNIQUE` conflict. Delete them, or use them if a Personal dictionary screen is built (its Settings row is hidden for now).
 
 ### GIFs
 
 - [ ] **Search text isn't URL-encoded.** URL-encode the query (`URLEncoder.encode(query, "UTF-8")`) ([KeyboardViewModel.kt:122](../app/src/main/java/com/loony/bodokeyboard/viewmodel/KeyboardViewModel.kt#L122)).
-- [ ] **Stale searches overwrite newer results.** Cancelling a search doesn't stop the network request already in progress. After the request, check `isActive` and that `query == lastGifQuery` before writing state, and update state on `Dispatchers.Main`.
-- [ ] **Connections aren't closed.** Call `connection.disconnect()` in a `finally` block, in both `searchGifs` and `downloadGif`.
+- [ ] **Connections aren't closed.** Call `connection.disconnect()` in a `finally` block, in both `fetchGifs` and `downloadGif`.
 - [ ] **Failed downloads leave a partial file** that is then served forever. Download to a temp file and rename it on success.
 - [ ] **The GIF cache is never cleaned up.** Add a size or age limit for `cacheDir/gifs`.
 - [ ] **GIF search keyboard is limited.** It has no space key and is lowercase only.
@@ -95,8 +89,6 @@ The keyboard only reads `haptic`, `sound` and `height`. These are saved in [Sett
 
 ### "Try It" preview screen ([PreviewScreen.kt](../app/src/main/java/com/loony/bodokeyboard/ui/preview/PreviewScreen.kt))
 
-- [ ] **Toolbar buttons type their command names.** `PASTE`, `COLLAPSE` and `SUGGESTION_TOGGLE` hit the `else` branch and are inserted as literal text.
-- [ ] **Choosing a GIF types its `content://` URI** as text.
 - [ ] **Suggestions lag one keystroke.** They're computed from the old `text`.
 - [ ] **Backspace splits emoji.** It uses `dropLast(1)`. Use a `BreakIterator`, as the keyboard does.
 - [ ] **Transliteration replaces the wrong amount of text.** It uses the Latin buffer length instead of the length of the Devanagari already shown.
@@ -111,7 +103,7 @@ The keyboard only reads `haptic`, `sound` and `height`. These are saved in [Sett
 
 ## 🟡 Build, release and compliance
 
-- [ ] **Unsigned AAB.** `build-release.sh --aab` produces an unsigned bundle. Fixed by removing the script (item 1); add a `signingConfig` read from env/`.env` if Gradle signing is wanted.
+- [ ] **Unsigned AAB.** `build-release.sh --aab` still produces an unsigned bundle. Sign it with `jarsigner` using the `.env` secrets, or add a Gradle `signingConfig` that reads them.
 - [ ] **No minification.** Turn on `isMinifyEnabled` and `isShrinkResources` for release. `material-icons-extended` without R8 inflates the APK considerably. Add keep rules for kotlinx-serialization.
 - [ ] **Giphy key and attribution.** The `GIPHY_API_KEY` in BuildConfig can be pulled out of the APK; use a restricted key or a proxy. Add the "Powered by GIPHY" credit that Giphy requires.
 - [ ] **Network-access disclosure.** An internet-capable keyboard must disclose in its privacy policy that GIF search queries are sent to Giphy.

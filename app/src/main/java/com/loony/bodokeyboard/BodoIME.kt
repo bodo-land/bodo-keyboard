@@ -198,6 +198,10 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
     private fun handleKeyClick(key: String) {
         val ic = currentInputConnection ?: return
 
+        // Double-space-for-period only counts two *consecutive* space taps;
+        // any other key in between ("I am a cat" typed fast) breaks the pair.
+        if (key != "SPACE") lastSpaceTime = 0L
+
         if (viewModel.soundEnabled.value) {
             (getSystemService(AUDIO_SERVICE) as AudioManager)
                 .playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD)
@@ -228,6 +232,9 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
                     // Remove last Latin keystroke; show the updated Devanagari as composing
                     val newDev = viewModel.translitBackspace()
                     ic.setComposingText(newDev, 1)
+                } else if (!ic.getSelectedText(0).isNullOrEmpty()) {
+                    // Text is selected: delete the selection, not the char before it
+                    ic.commitText("", 1)
                 } else {
                     ic.deleteSurroundingText(codeUnitsForBackspace(ic), 0)
                 }
@@ -295,8 +302,13 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             }
 
             "PASTE" -> {
+                commitAndClearTranslit()
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                val text = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
+                // An empty clip (itemCount == 0) made getItemAt(0) throw; and
+                // coerceToText also handles URI/intent clips, not just plain text.
+                val clip = clipboard.primaryClip
+                val text = if (clip != null && clip.itemCount > 0)
+                    clip.getItemAt(0).coerceToText(this)?.toString() else null
                 if (!text.isNullOrEmpty()) ic.commitText(text, 1)
             }
 
