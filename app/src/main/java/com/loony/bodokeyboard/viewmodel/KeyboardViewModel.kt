@@ -245,6 +245,10 @@ class KeyboardViewModel : ViewModel() {
     val soundEnabled             = mutableStateOf(false)
     val keyboardHeightMultiplier = mutableFloatStateOf(1.0f)
     val suggestionsEnabled       = mutableStateOf(true)
+    /** "Learn new words" setting; when off, picked suggestions are never stored. */
+    var learnWordsEnabled        = true
+    /** "Auto-capitalize" setting. */
+    var autoCapsEnabled          = true
 
     // ── Editor info ───────────────────────────────────────────────────────────
 
@@ -253,6 +257,17 @@ class KeyboardViewModel : ViewModel() {
 
     private val _isEmailField = mutableStateOf(false)
     val isEmailField: State<Boolean> = _isEmailField
+
+    /** True for password fields: nothing typed there may be shown or learned. */
+    var isPasswordField = false
+        private set
+
+    /** True when the field forbids suggestions (password, or TYPE_TEXT_FLAG_NO_SUGGESTIONS). */
+    var fieldBlocksSuggestions = false
+        private set
+
+    /** Set while a password field has temporarily switched us to English. */
+    private var forcedLatinForPassword = false
 
     private var _editorInfo: EditorInfo? = null
     val editorInfo: EditorInfo? get() = _editorInfo
@@ -264,15 +279,45 @@ class KeyboardViewModel : ViewModel() {
             EditorInfo.IME_ACTION_DONE else action
 
         val inputType = info?.inputType ?: 0
-        _isEmailField.value =
-            (inputType and EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS) != 0 ||
-            (inputType and EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) != 0
+        val baseType  = inputType and EditorInfo.TYPE_MASK_CLASS
+        // The variation is a single value inside TYPE_MASK_VARIATION, not a set
+        // of bit flags: testing bits made password/URL/name fields look like email.
+        val variation = inputType and EditorInfo.TYPE_MASK_VARIATION
+        val isText    = baseType == EditorInfo.TYPE_CLASS_TEXT
 
-        val baseType = inputType and EditorInfo.TYPE_MASK_CLASS
+        _isEmailField.value = isText &&
+            (variation == EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+             variation == EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+
+        isPasswordField = (isText &&
+            (variation == EditorInfo.TYPE_TEXT_VARIATION_PASSWORD ||
+             variation == EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+             variation == EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD)) ||
+            (baseType == EditorInfo.TYPE_CLASS_NUMBER &&
+             variation == EditorInfo.TYPE_NUMBER_VARIATION_PASSWORD)
+
+        fieldBlocksSuggestions = isPasswordField ||
+            (isText && (inputType and EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0)
+        if (fieldBlocksSuggestions) {
+            suggestionsJob?.cancel()
+            _suggestions.value = emptyList()
+        }
+
         if (baseType == EditorInfo.TYPE_CLASS_NUMBER || baseType == EditorInfo.TYPE_CLASS_PHONE) {
             _keyboardMode.value = KeyboardMode.NUMERIC
-        } else if (_keyboardMode.value == KeyboardMode.NUMERIC) {
+            forcedLatinForPassword = false
+        } else if (isPasswordField) {
+            // Passwords are typed in Latin: a Bodo or transliterated password
+            // is almost never what the user meant. lastTextMode is left alone
+            // so the next ordinary field gets the user's mode back.
+            if (_keyboardMode.value != KeyboardMode.ENGLISH) {
+                _keyboardMode.value = KeyboardMode.ENGLISH
+                _translitBuffer.value = ""
+                forcedLatinForPassword = true
+            }
+        } else if (_keyboardMode.value == KeyboardMode.NUMERIC || forcedLatinForPassword) {
             _keyboardMode.value = lastTextMode
+            forcedLatinForPassword = false
         }
     }
 
@@ -325,6 +370,7 @@ class KeyboardViewModel : ViewModel() {
 
     fun setMode(mode: KeyboardMode) {
         _keyboardMode.value   = mode
+        forcedLatinForPassword = false
         if (mode == KeyboardMode.BODO || mode == KeyboardMode.ENGLISH || mode == KeyboardMode.TRANSLIT) {
             lastTextMode = mode
         }
@@ -367,7 +413,7 @@ class KeyboardViewModel : ViewModel() {
         suggestionsJob = viewModelScope.launch {
             if (text.isNotEmpty()) delay(50)
 
-            if (!suggestionsEnabled.value) {
+            if (!suggestionsEnabled.value || fieldBlocksSuggestions) {
                 _suggestions.value = emptyList()
                 return@launch
             }
@@ -429,6 +475,9 @@ class KeyboardViewModel : ViewModel() {
 
     fun learnTransliteration(latin: String, bodo: String) {
         if (latin.isEmpty() || bodo.isEmpty()) return
+        // Never store anything typed in a password field, and respect the
+        // "Learn new words" setting.
+        if (!learnWordsEnabled || isPasswordField) return
 
         viewModelScope.launch(Dispatchers.IO) {
             val components  = translitEngine.decompose(latin.lowercase())

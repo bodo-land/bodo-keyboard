@@ -13,6 +13,7 @@ import android.view.inputmethod.InputConnection
 import android.widget.FrameLayout
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.*
@@ -49,6 +50,12 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             "haptic" -> viewModel.hapticEnabled.value             = p.getBoolean("haptic", true)
             "sound"  -> viewModel.soundEnabled.value              = p.getBoolean("sound", false)
             "height" -> viewModel.keyboardHeightMultiplier.floatValue  = p.getFloat("height", 1.0f)
+            "suggestions" -> {
+                viewModel.suggestionsEnabled.value = p.getBoolean("suggestions", true)
+                refreshSuggestions()
+            }
+            "learn_words" -> viewModel.learnWordsEnabled = p.getBoolean("learn_words", true)
+            "auto_caps"   -> viewModel.autoCapsEnabled   = p.getBoolean("auto_caps", true)
         }
     }
 
@@ -70,6 +77,9 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         viewModel.hapticEnabled.value            = prefs.getBoolean("haptic", true)
         viewModel.soundEnabled.value             = prefs.getBoolean("sound", false)
         viewModel.keyboardHeightMultiplier.floatValue = prefs.getFloat("height", 1.0f)
+        viewModel.suggestionsEnabled.value       = prefs.getBoolean("suggestions", true)
+        viewModel.learnWordsEnabled              = prefs.getBoolean("learn_words", true)
+        viewModel.autoCapsEnabled                = prefs.getBoolean("auto_caps", true)
     }
 
     private fun loadWordLists() {
@@ -357,14 +367,9 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             }
 
             "SUGGESTION_TOGGLE" -> {
-                viewModel.suggestionsEnabled.value = !viewModel.suggestionsEnabled.value
-                // Refresh suggestions based on new state
-                val ic = currentInputConnection
-                if (ic != null) {
-                    val textBefore = ic.getTextBeforeCursor(20, 0)?.toString() ?: ""
-                    val word = textBefore.split(" ", "\n").lastOrNull() ?: ""
-                    viewModel.updateSuggestions(word)
-                }
+                // Saved to the same setting as Settings → Suggestions, so the two
+                // stay in sync; prefListener applies it and refreshes the strip.
+                prefs.edit { putBoolean("suggestions", !viewModel.suggestionsEnabled.value) }
             }
 
             "GIF_SWITCH" -> {
@@ -436,20 +441,43 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         return if (clusterStart == BreakIterator.DONE) 1 else before.length - clusterStart
     }
 
-    private fun checkAutoCap(ic: android.view.inputmethod.InputConnection) {
-        val mode = viewModel.keyboardMode.value
-        if (mode != KeyboardMode.ENGLISH && mode != KeyboardMode.TRANSLIT) return
-        
-        val before = ic.getTextBeforeCursor(3, 0)?.toString() ?: ""
-        val shouldCap = before.isEmpty() || 
-                        before.endsWith(". ") || 
-                        before.endsWith("! ") || 
-                        before.endsWith("? ") ||
-                        before.endsWith("\n")
-        
-        if (shouldCap && !viewModel.isShifted.value && !viewModel.isCapsLock.value) {
+    /** True while shift is on because auto-capitalize turned it on (not the user). */
+    private var autoShifted = false
+
+    /**
+     * Turn shift on when the field wants a capital here, and off again when an
+     * auto-shift is no longer wanted. Follows the field's own TYPE_TEXT_FLAG_CAP_*
+     * flags via getCursorCapsMode, so fields that don't ask for capitals
+     * (passwords, URLs, usernames) never get one.
+     *
+     * English only: in transliteration, capitals are different letters
+     * (I → य, O → व), so an automatic shift would change what gets typed.
+     */
+    private fun checkAutoCap(ic: InputConnection) {
+        val inputType = currentInputEditorInfo?.inputType ?: 0
+        val shouldCap = viewModel.autoCapsEnabled &&
+            viewModel.keyboardMode.value == KeyboardMode.ENGLISH &&
+            !viewModel.isPasswordField &&
+            inputType != 0 &&
+            ic.getCursorCapsMode(inputType) != 0
+
+        if (viewModel.isCapsLock.value) { autoShifted = false; return }
+        if (shouldCap && !viewModel.isShifted.value) {
             viewModel.setShift(true)
+            autoShifted = true
+        } else if (!shouldCap && autoShifted && viewModel.isShifted.value) {
+            viewModel.setShift(false)
+            autoShifted = false
+        } else if (!viewModel.isShifted.value) {
+            autoShifted = false
         }
+    }
+
+    /** Recompute the suggestion strip for the word before the cursor. */
+    private fun refreshSuggestions() {
+        val ic = currentInputConnection ?: return
+        val textBefore = ic.getTextBeforeCursor(20, 0)?.toString() ?: ""
+        viewModel.updateSuggestions(textBefore.split(" ", "\n").lastOrNull() ?: "")
     }
 
     // ── Transliteration helpers ───────────────────────────────────────────────
