@@ -135,7 +135,7 @@ fun KeyButton(
         }
     }
 
-    val isSpecial   = key in setOf("SHIFT", "BACKSPACE", "SYM", "ABC", "MODE_SWITCH", "SYM_PAGE", "EMOJI_SWITCH", ",", ".", "1234")
+    val isSpecial   = key in setOf("SHIFT", "BACKSPACE", "SYM", "ABC", "SYM_PAGE", "EMOJI_SWITCH", ",", ".", "1234")
     val isEnter     = key == "ENTER"
     val isPill      = key == "ENTER"
     val isShiftCaps = key == "SHIFT" && isCapsLock
@@ -180,7 +180,6 @@ fun KeyButton(
         "1234"         -> "12\n34"
         "ABC"          -> "ABC"
         "BACKSPACE"    -> ""
-        "MODE_SWITCH"  -> if (mode == KeyboardMode.BODO) "EN" else "बर'"
         "EMOJI_SWITCH" -> ""
         "ENTER"        -> ""
         else           -> key
@@ -194,7 +193,7 @@ fun KeyButton(
     val fontSize = when {
         key == "SHIFT" && mode == KeyboardMode.BODO         -> 13.sp
         key in setOf("SHIFT", "BACKSPACE", "ENTER")         -> 22.sp
-        key in setOf("MODE_SWITCH", "SYM", "ABC")           -> 16.sp
+        key in setOf("SYM", "ABC")                          -> 16.sp
         key == "SPACE"                                       -> 13.sp
         key.length > 2                                       -> 12.sp
         else                                                 -> 20.sp

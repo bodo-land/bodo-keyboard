@@ -25,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,6 +89,14 @@ internal fun ToolbarRow(
             } else {
                 LangBtn("बर'") { onKeyClick("SWITCH_BODO") }
             }
+
+            // Roman → Bodo transliteration: type "bodo", get "बर'".
+            // Highlighted while on; tapping again returns to English.
+            ToolBtn(
+                label = "aअ",
+                contentDescription = "Bodo transliteration",
+                isHighlight = mode == KeyboardMode.TRANSLIT
+            ) { onKeyClick("TRANSLIT_TOGGLE") }
 
             ToolBtn(icon = Icons.Default.EmojiEmotions, contentDescription = "Switch to emoji keyboard") { onKeyClick("EMOJI_SWITCH") }
 
@@ -152,6 +162,9 @@ internal fun ToolBtn(
                 color = if (isHighlight) AccentBlue else KeyTxt,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
+                modifier = if (contentDescription != null)
+                    Modifier.semantics { this.contentDescription = contentDescription }
+                else Modifier
             )
         }
     }

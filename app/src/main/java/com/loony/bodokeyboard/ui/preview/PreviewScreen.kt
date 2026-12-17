@@ -148,13 +148,6 @@ private fun handlePreviewKey(
                 viewModel.resetSymbols()
             }
         }
-        "MODE_SWITCH" -> {
-            if (viewModel.isTranslitMode()) onTextChange(text + viewModel.flushTranslit())
-            viewModel.setMode(
-                if (viewModel.keyboardMode.value == KeyboardMode.BODO) KeyboardMode.ENGLISH
-                else KeyboardMode.BODO
-            )
-        }
         "SWITCH_BODO" -> {
             if (viewModel.isTranslitMode()) onTextChange(text + viewModel.flushTranslit())
             viewModel.setMode(KeyboardMode.BODO)

@@ -327,7 +327,7 @@ private fun keyWeight(key: String, mode: KeyboardMode): Float {
         "SPACE" -> 4f
         "ENTER" -> 1.5f
         "SHIFT", "BACKSPACE", "SYM", "ABC" -> 1.5f
-        "MODE_SWITCH", "EMOJI_SWITCH" -> 1.0f
+        "EMOJI_SWITCH" -> 1.0f
         "SYM_PAGE", "1234", "<", ">" -> 1.2f
         else -> 1f
     }

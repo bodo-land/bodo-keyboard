@@ -16,29 +16,14 @@ Severity: 🔴 critical · 🟠 functional bug · 🟡 build / release / complia
 
 **Why:** the old keystore and its password leaked through git history. History has been purged, a new keystore generated, and signing secrets moved to the gitignored `.env` (see [.env.example](../.env.example)), but copies of the old key may survive outside this repo.
 
-### 2. Transliteration mode can't be reached
-- [ ] Add a toolbar button (or a long-press on the language key) that sends `TRANSLIT_TOGGLE`.
-- [ ] Remove the `MODE_SWITCH` handling, or wire it to a key. Nothing sends it today.
-
-**Where:** [BodoIME.kt:312-335](../app/src/main/java/com/loony/bodokeyboard/BodoIME.kt#L312-L335). No key or button sends `TRANSLIT_TOGGLE`, so the README's headline feature can't be used.
-
-### 3. Most settings do nothing
-The keyboard only reads `haptic`, `sound` and `height`. These are saved in [SettingsScreen.kt:88-103](../app/src/main/java/com/loony/bodokeyboard/ui/settings/SettingsScreen.kt#L88-L103) but nothing ever reads them:
+### 2. Some settings do nothing
+The keyboard reads `haptic`, `sound`, `height`, `suggestions`, `auto_caps` and `learn_words`. The settings below are saved in [SettingsScreen.kt:88-103](../app/src/main/java/com/loony/bodokeyboard/ui/settings/SettingsScreen.kt#L88-L103) but nothing reads them yet:
 
 - [ ] `popup_preview`: gate the key popup in `KeyButton`.
 - [ ] `double_space_period`: gate the double-space branch in `BodoIME`.
-- [ ] `suggestions`: initialise `viewModel.suggestionsEnabled` from it.
-- [ ] `auto_caps`: gate `checkAutoCap`.
 - [ ] `next_word_suggestions`: implement the feature or remove the toggle.
 - [ ] `show_hints`: pass it into `KeyboardRows(showHints = …)`.
-- [ ] `learn_words`: gate `learnTransliteration`. **This one is a privacy issue:** turning it off currently doesn't stop learning.
 - [ ] Add every new key to `prefListener` / `loadSettings` in `BodoIME`.
-
-### 4. Password and sensitive fields
-- [ ] Don't show suggestions, and never put the typed word in the suggestion strip, when the field is a password field (`TYPE_TEXT_VARIATION_PASSWORD`, `VISIBLE_PASSWORD`, `WEB_PASSWORD`, `TYPE_NUMBER_VARIATION_PASSWORD`). Today English mode shows the word being typed, including passwords ([KeyboardViewModel.kt:374](../app/src/main/java/com/loony/bodokeyboard/viewmodel/KeyboardViewModel.kt#L374)).
-- [ ] Respect `TYPE_TEXT_FLAG_NO_SUGGESTIONS`.
-- [ ] Make auto-capitalize follow the field's `TYPE_TEXT_FLAG_CAP_*` flags, or use `InputConnection.getCursorCapsMode()`. Today it capitalizes the first letter of passwords ([BodoIME.kt:422-436](../app/src/main/java/com/loony/bodokeyboard/BodoIME.kt#L422-L436)).
-- [ ] Never learn transliterations from password fields.
 
 ---
 
@@ -46,30 +31,16 @@ The keyboard only reads `haptic`, `sound` and `height`. These are saved in [Sett
 
 ### Typing
 
-- [ ] **Email-field detection is wrong.** [KeyboardViewModel.kt:254-256](../app/src/main/java/com/loony/bodokeyboard/viewmodel/KeyboardViewModel.kt#L254-L256) treats the field's variation as bit flags when it's a single value. As a result, password, URL and name fields all get the `@` layout. Fix:
-  ```kotlin
-  val variation = inputType and EditorInfo.TYPE_MASK_VARIATION
-  val isEmail = (inputType and EditorInfo.TYPE_MASK_CLASS) == EditorInfo.TYPE_CLASS_TEXT &&
-      (variation == EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
-       variation == EditorInfo.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
-  ```
 - [ ] **Double-space after Devanagari.** Vowel signs (e.g. `ा`) aren't counted as letters, so double-space doesn't work after most Bodo words. Consider inserting `।` instead of `.` in Bodo mode.
-- [ ] **Auto-capitalize breaks transliteration.** Capital letters mean different characters there: at the start of a field `i` becomes `य` instead of `इ`, and `o` becomes `व` ([BodoIME.kt:424](../app/src/main/java/com/loony/bodokeyboard/BodoIME.kt#L424)). Exclude `TRANSLIT` from auto-cap.
-- [ ] **The transliteration buffer isn't reset when the cursor moves.** In `onUpdateSelection`, if `newSelStart != candidatesEnd`, flush or clear the buffer and call `finishComposingText()`. Do the same before `moveCursor`.
-- [ ] **`moveCursor` uses the wrong position.** `extracted.selectionStart` is relative to `extracted.startOffset`, so cursor dragging is wrong in long documents. It can also split surrogate pairs ([BodoIME.kt:517-522](../app/src/main/java/com/loony/bodokeyboard/BodoIME.kt#L517-L522)).
+- [ ] **Space-bar cursor drag can split emoji.** `moveCursor` moves by UTF-16 units, so it can land inside a surrogate pair. Step by grapheme cluster instead.
 - [ ] **Word delete stops only at spaces.** `BACKSPACE_WORD` ignores newlines as word boundaries.
 - [ ] **Enter ignores `IME_FLAG_NO_ENTER_ACTION`.** It should insert a newline when that flag is set.
 
 ### Suggestions and learning
 
-- [ ] **Two different apostrophes are used.** The engine outputs `ʼ` (U+02BC), but `bodo_words.txt` and the seed rules use ASCII `'`, so words like `बरʼ` never match `बर'`. Pick one and normalise everywhere ([BodoTranslitMappings.kt:90](../app/src/main/java/com/loony/bodokeyboard/transliteration/BodoTranslitMappings.kt#L90)).
 - [ ] **The English word list is never used.** English mode suggests Bodo transliterations, and an empty field always shows three Bodo words. Use `englishWordList` in English mode.
 - [ ] **`english_words.txt` has 69 duplicate entries.** Dedupe it.
 - [ ] **`bodo_words.txt` is tiny** (162 words). Expand it.
-- [ ] **The winning learned rule is random.** `getStableRules` has no `ORDER BY`, so when one Latin word maps to several outputs, which one wins is arbitrary. Order by `usage_count ASC` so the highest count wins ([TransliterationDatabase.kt:204](../app/src/main/java/com/loony/bodokeyboard/transliteration/TransliterationDatabase.kt#L204)).
-- [ ] **`getLearnedRules` uses `LIKE` without escaping.** `_` and `%` act as wildcards (and `_` is a transliteration key). Escape them, or use `substr(latin, 1, n) = ?`.
-- [ ] **"Clear learned words" doesn't reach the running keyboard.** Settings uses its own view model, so the keyboard's engine keeps the old rules. The database is now shared across the process, but each view model has its own engine. Refresh the engine's rules from the database in `onStartInputView`.
-- [ ] **Component learning is dead code.** In `learnTransliteration`, every component equals the engine default, so `learn()` returns early every time. Remove it or rework it.
 - [ ] **Unused database methods.** `updateRule`, `deleteRule` and `getAllRules` are never called. `updateRule` would also crash on a `UNIQUE` conflict. Delete them, or use them if a Personal dictionary screen is built (its Settings row is hidden for now).
 
 ### GIFs
@@ -114,7 +85,7 @@ The keyboard only reads `haptic`, `sound` and `height`. These are saved in [Sett
   - [ ] Remove the unused `[plugins]` aliases from the catalog.
   - [ ] Apply the 6 `GradleDependency` and 5 `NewerVersionAvailable` lint suggestions.
 - [ ] **Themes.** `themes.xml` still has the template purple/teal `Theme.MaterialComponents` theme. Switch to a plain `android:Theme.Material.NoActionBar` (lets you drop the `material` dependency).
-- [ ] **Tests.** Replace the placeholder tests with unit tests for `TransliterationEngine` (tokenizer, halant insertion, `ng`/`M` rule, the unaspirated `ko`/`to`/`po` rule) and for `KeyboardViewModel.updateEditorInfo`.
+- [ ] **Tests.** `TransliterationEngine` now has unit tests. Still missing: `KeyboardViewModel.updateEditorInfo` (email/password/no-suggestion detection), which needs Robolectric because `EditorInfo` is an Android class. Delete the placeholder `ExampleUnitTest`/`ExampleInstrumentedTest`.
 
 ---
 
@@ -122,4 +93,3 @@ The keyboard only reads `haptic`, `sound` and `height`. These are saved in [Sett
 
 - [ ] **Seed data needs a native speaker's review.** `w` maps to `ो` in `nwng→नों` but to `ु` in `hwn→हुन` and `gwdan→गुदान`. `labw→लाबों` adds an anusvara not in the input. `zau→जाउ` vs `rao→राव` is inconsistent ([TransliterationDatabase.kt](../app/src/main/java/com/loony/bodokeyboard/transliteration/TransliterationDatabase.kt), `seedInitialRules`).
 - [ ] **Launcher icon artwork** (`IconLauncherShape` lint). The legacy PNG icons fill the whole square; this needs redrawn artwork with transparent margins, ideally as an adaptive icon (`mipmap-anydpi-v26`).
-- [ ] **README** should explain how to turn on transliteration once item 2 is fixed.

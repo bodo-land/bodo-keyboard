@@ -23,10 +23,14 @@ A modern, fast, and lightweight Android Input Method (IME) for the Bodo language
 
 ## ⌨️ How to Use Transliteration
 
+**Turning it on:** tap the **aअ** button in the keyboard's toolbar. It stays highlighted while transliteration is on; tap it again to go back to English. Letters you type appear as Devanagari straight away (underlined until you finish the word), and the suggestion strip offers alternatives. Password fields always use the English layout.
+
 The transliteration engine follows standard phonetic rules for Bodo:
-- **Consonants:** `k` -> `ख`, `ko` -> `क`, `g` -> `ग`, `ng` -> `ङ`, etc.
+- **Consonants:** `k` -> `ख`, `ko` -> `क`, `g` -> `ग`, `NG` -> `ङ`, etc.
 - **Vowels:** `a` -> `आ`, `i` -> `इ`, `w` -> `ओ`, `o` -> inherent vowel/`अ`.
-- **Special:** `ng` at the end of a word automatically handles Anusvara/G-conjunct logic.
+- **Capitals are different letters:** `I` -> `य`, `O` -> `व`, so auto-capitalize is off in this mode.
+- **Special:** `ng` gives an anusvara (`thang` -> `थां`); before a vowel it adds `ग` (`thanga` -> `थांगा`). `_` separates two vowels (`a_i` -> `आइ`).
+- **Learning:** picking a suggestion teaches the keyboard; after three picks your choice becomes the default for that word. Turn this off with Settings → Learn new words.
 
 ## 📥 Installation & Setup
 

@@ -44,6 +44,16 @@ class KeyboardViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) { refreshEngineRules() }
     }
 
+    /**
+     * Re-read learned rules into this view model's engine. Called each time the
+     * keyboard opens, so "Clear learned words" (run from Settings, which has its
+     * own view model and engine) reaches the running keyboard.
+     */
+    fun reloadLearnedRules() {
+        if (db == null) return
+        viewModelScope.launch(Dispatchers.IO) { refreshEngineRules() }
+    }
+
     /** Only "stable" (usage_count >= 3) rules become engine overrides — a single
      *  mis-tap shouldn't permanently hijack a word's default transliteration. */
     private fun refreshEngineRules() {
@@ -396,7 +406,7 @@ class KeyboardViewModel : ViewModel() {
     )
 
     fun setWordLists(bodo: List<String>, english: List<String>) {
-        if (bodo.isNotEmpty())    bodoWordList    = bodo
+        if (bodo.isNotEmpty())    bodoWordList    = bodo.map(BodoTranslitMappings::normalizeApostrophes)
         if (english.isNotEmpty()) englishWordList = english
         updateSuggestions("")
     }
@@ -419,6 +429,8 @@ class KeyboardViewModel : ViewModel() {
             }
 
             val mode = _keyboardMode.value
+            @Suppress("NAME_SHADOWING")
+            val text = BodoTranslitMappings.normalizeApostrophes(text)
             if (text.isEmpty()) {
                 _suggestions.value = bodoWordList.take(3)
                 return@launch
@@ -480,15 +492,8 @@ class KeyboardViewModel : ViewModel() {
         if (!learnWordsEnabled || isPasswordField) return
 
         viewModelScope.launch(Dispatchers.IO) {
-            val components  = translitEngine.decompose(latin.lowercase())
-            val defaultBodo = translitEngine.flush(latin.lowercase())
-
-            if (defaultBodo == bodo) {
-                components.forEach { (lPart, bPart) -> db?.learn(lPart, bPart) }
-            } else {
-                db?.learn(latin.lowercase(), bodo)
-            }
-
+            // learn() skips pairs the engine already produces by default.
+            db?.learn(latin.lowercase(), BodoTranslitMappings.normalizeApostrophes(bodo))
             refreshEngineRules()
         }
     }

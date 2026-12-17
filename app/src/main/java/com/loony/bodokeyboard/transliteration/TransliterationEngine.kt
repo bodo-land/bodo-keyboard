@@ -217,17 +217,4 @@ class TransliterationEngine {
 
     fun backspace(latinBuffer: String): String =
         if (latinBuffer.isEmpty()) "" else latinBuffer.dropLast(1)
-
-    fun decompose(latinBuffer: String): List<Pair<String, String>> {
-        if (latinBuffer.isEmpty()) return emptyList()
-        return tokenize(latinBuffer).map { token ->
-            val dev = when (token.kind) {
-                TokenKind.CONSONANT   -> BodoTranslitMappings.CONSONANTS[token.raw] ?: token.raw
-                TokenKind.VOWEL       -> BodoTranslitMappings.VOWELS[token.raw]?.standalone ?: token.raw
-                TokenKind.SPECIAL     -> BodoTranslitMappings.SPECIALS[token.raw] ?: token.raw
-                TokenKind.PASSTHROUGH -> token.raw
-            }
-            token.raw to dev
-        }
-    }
 }

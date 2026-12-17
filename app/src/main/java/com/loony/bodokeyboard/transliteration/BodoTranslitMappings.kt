@@ -86,8 +86,10 @@ object U {
     const val SA  = "स"  // DOCUMENTED (key: s)
     const val HA  = "ह"  // DOCUMENTED (key: h)
 
-    // Special Bodo character
-    const val MODIFIER_APOSTROPHE = "ʼ"  // DOCUMENTED (key: ')
+    // Special Bodo character. PramukhIME emits U+02BC (ʼ), but the Bodo layout,
+    // bodo_words.txt and the learned-rule seeds all use the ASCII apostrophe, so
+    // the engine does too; normalizeApostrophes() folds the other forms into it.
+    const val APOSTROPHE = "'"  // DOCUMENTED (key: ')
 
     // Punctuation / symbols
     const val DANDA        = "।"   // DOCUMENTED (key: |)
@@ -219,10 +221,18 @@ object BodoTranslitMappings {
         "Rs" to U.RUPEE,
         "OM" to U.OM,
         "|"  to U.DANDA,
-        "'"  to U.MODIFIER_APOSTROPHE,
+        "'"  to U.APOSTROPHE,
         "_"  to "", // Translit reset key
         "H"  to U.VISARGA,
     )
+
+    /**
+     * Fold the apostrophe look-alikes used in Bodo spelling (ʼ U+02BC, ’ U+2019)
+     * into the ASCII apostrophe, so बरʼ, बर’ and बर' all match each other.
+     */
+    fun normalizeApostrophes(text: String): String =
+        if (text.indexOf('\u02BC') < 0 && text.indexOf('\u2019') < 0) text
+        else text.replace('\u02BC', '\'').replace('\u2019', '\'')
 
     /** Suggestion-bar alternates shown alongside the primary transliteration. */
     val LINGUISTIC_ALTERNATES: Map<String, String> = mapOf(

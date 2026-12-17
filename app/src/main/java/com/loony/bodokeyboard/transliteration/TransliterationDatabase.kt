@@ -178,8 +178,9 @@ class TransliterationDatabase private constructor(context: Context) :
         val cursor = readableDatabase.query(
             TABLE_NAME,
             arrayOf(COLUMN_LATIN, COLUMN_BODO),
-            "$COLUMN_LATIN LIKE ?",
-            arrayOf("$prefix%"),
+            // LIKE would treat '_' (a transliteration key) and '%' as wildcards.
+            "substr($COLUMN_LATIN, 1, ?) = ?",
+            arrayOf(prefix.length.toString(), prefix),
             null, null,
             "$COLUMN_USAGE_COUNT DESC",
             "5"
@@ -188,7 +189,8 @@ class TransliterationDatabase private constructor(context: Context) :
             if (it.moveToFirst()) do {
                 rules.add(
                     it.getString(it.getColumnIndexOrThrow(COLUMN_LATIN)) to
-                    it.getString(it.getColumnIndexOrThrow(COLUMN_BODO))
+                    BodoTranslitMappings.normalizeApostrophes(
+                        it.getString(it.getColumnIndexOrThrow(COLUMN_BODO)))
                 )
             } while (it.moveToNext())
         }
@@ -222,12 +224,15 @@ class TransliterationDatabase private constructor(context: Context) :
             arrayOf(COLUMN_LATIN, COLUMN_BODO),
             "$COLUMN_USAGE_COUNT >= ?",
             arrayOf("3"),
-            null, null, null
+            // Ascending, so when one Latin word has several stable outputs the
+            // most-used one is written last and wins.
+            null, null, "$COLUMN_USAGE_COUNT ASC"
         )
         cursor.use {
             if (it.moveToFirst()) do {
                 rules[it.getString(it.getColumnIndexOrThrow(COLUMN_LATIN))] =
-                    it.getString(it.getColumnIndexOrThrow(COLUMN_BODO))
+                    BodoTranslitMappings.normalizeApostrophes(
+                        it.getString(it.getColumnIndexOrThrow(COLUMN_BODO)))
             } while (it.moveToNext())
         }
         return rules

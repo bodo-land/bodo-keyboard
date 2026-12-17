@@ -158,6 +158,8 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         loadSettings()
+        // Picks up "Clear learned words" and rules learned in the Try It screen.
+        viewModel.reloadLearnedRules()
         viewModel.updateEditorInfo(info)
         commitAndClearTranslit()
         checkAutoCap(currentInputConnection ?: return)
@@ -181,6 +183,15 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         val ic = currentInputConnection ?: return
         if (viewModel.isTranslitMode()) {
+            // The cursor left the composing word (tap elsewhere, select text):
+            // keep the Devanagari already shown and start a fresh word, rather
+            // than letting the next key rewrite text at the old position.
+            if (viewModel.translitBuffer.value.isNotEmpty() &&
+                (newSelStart != newSelEnd || newSelStart != candidatesEnd) &&
+                !cursorStillAfterComposing(ic)) {
+                viewModel.clearTranslitBuffer()
+                ic.finishComposingText()
+            }
             refreshTranslitSuggestions(ic)
             return
         }
@@ -336,14 +347,6 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
                 }
             }
 
-            "MODE_SWITCH" -> {
-                commitAndClearTranslit()
-                viewModel.setMode(
-                    if (viewModel.keyboardMode.value == KeyboardMode.BODO) KeyboardMode.ENGLISH
-                    else KeyboardMode.BODO
-                )
-            }
-
             "SWITCH_BODO" -> {
                 commitAndClearTranslit()
                 viewModel.setMode(KeyboardMode.BODO)
@@ -473,6 +476,21 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         }
     }
 
+    /**
+     * onUpdateSelection arrives asynchronously, so when typing fast it can
+     * describe an edit from a keystroke or two ago (e.g. the space before the
+     * current word). Ask the editor directly — those calls are answered after
+     * our earlier edits are applied — whether the cursor still sits right after
+     * the word being composed, with nothing selected.
+     */
+    private fun cursorStillAfterComposing(ic: InputConnection): Boolean {
+        val pending = viewModel.translitEngine.flush(viewModel.translitBuffer.value)
+        if (pending.isEmpty()) return false
+        if (!ic.getSelectedText(0).isNullOrEmpty()) return false
+        val before = ic.getTextBeforeCursor(pending.length, 0)?.toString() ?: return false
+        return before == pending
+    }
+
     /** Recompute the suggestion strip for the word before the cursor. */
     private fun refreshSuggestions() {
         val ic = currentInputConnection ?: return
@@ -560,9 +578,15 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
     // ── Cursor movement ───────────────────────────────────────────────────────
 
     private fun moveCursor(delta: Int) {
-        val ic       = currentInputConnection ?: return
+        val ic = currentInputConnection ?: return
+        // Finish the word being transliterated before the cursor leaves it.
+        commitAndClearTranslit()
         val extracted = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return
-        val newPos   = (extracted.selectionStart + delta).coerceIn(0, extracted.text.length)
+        // selectionStart is relative to startOffset (the extracted text may be
+        // only a window of a long document); setSelection wants absolute offsets.
+        val start  = extracted.startOffset
+        val newPos = (start + extracted.selectionStart + delta)
+            .coerceIn(start, start + (extracted.text?.length ?: 0))
         ic.setSelection(newPos, newPos)
     }
 }
