@@ -83,8 +83,12 @@ fun EmojiKeyboard(viewModel: KeyboardViewModel, onKeyClick: (String) -> Unit) {
     // shift/caps state leaked it back into the main layout after searching.
     var searchShift by remember { mutableStateOf(false) }
     
-    // Skin tone state
-    var longPressedEmoji by remember { mutableStateOf<String?>(null) }
+    // Skin tone popup: the emoji plus its toned variants, when it has any.
+    var skinToneChoices by remember { mutableStateOf<List<String>>(emptyList()) }
+    fun showSkinTones(emoji: String) {
+        // 🍕 and friends don't take skin tones: long-press does nothing for them.
+        skinToneChoices = EmojiSupport.skinToneVariants(emoji)
+    }
 
     // Freeze the recents order for the lifetime of this panel instance. Without
     // this, tapping an emoji moves it to slot 1 immediately (addRecentEmoji),
@@ -92,37 +96,22 @@ fun EmojiKeyboard(viewModel: KeyboardViewModel, onKeyClick: (String) -> Unit) {
     // the 7th emoji would actually hit whatever slid into that position after
     // the first tap. The live order is still persisted via addRecentEmoji; it
     // just isn't reflected here until the emoji panel is reopened.
-    val recentEmojisSnapshot = remember { viewModel.recentEmojis.toList() }
+    val recentEmojisSnapshot = remember { viewModel.recentEmojis.filter(EmojiSupport::canShow) }
+    // Only emoji this phone's font can draw (newer ones would show as boxes).
+    val categories = remember { EmojiSupport.categories }
 
-    // Enhanced Search Engine: Multi-word support + Ranking (Google-style)
-    val searchResults: List<String>? = searchQuery.trim().takeIf { it.isNotEmpty() }?.let { q ->
-        val queryTokens = q.lowercase().split("\\s+".toRegex()).filter { it.isNotEmpty() }
-        val emojiScores = mutableMapOf<String, Int>()
-
-        // 1. Invert and Match
-        for ((keyword, emojis) in EMOJI_KEYWORDS) {
-            val keywordLower = keyword.lowercase()
-            for (token in queryTokens) {
-                if (keywordLower.contains(token)) {
-                    // Match found! Boost emojis in this category.
-                    // Emojis matching multiple query words get higher scores.
-                    for (emoji in emojis) {
-                        emojiScores[emoji] = (emojiScores[emoji] ?: 0) + 1
-                    }
-                }
-            }
-        }
-
-        // 2. Sort by Relevance (Score)
-        emojiScores.entries
-            .sortedByDescending { it.value }
-            .map { it.key }
+    // Search: every query word must match the start of a word in a keyword
+    // ("hea" → "heart", "red heart"; "a" no longer matches "cat"). An exact
+    // keyword match scores higher than a prefix match. Recomputed only when
+    // the query changes, not on every redraw.
+    val searchResults: List<String>? = remember(searchQuery) {
+        searchQuery.trim().takeIf { it.isNotEmpty() }?.let { q -> searchEmoji(q) }
     }
 
     fun handleEmojiClick(emoji: String) {
         viewModel.addRecentEmoji(emoji)
         onKeyClick(emoji)
-        longPressedEmoji = null
+        skinToneChoices = emptyList()
     }
 
     // Indices for continuous scroll mapping
@@ -134,7 +123,7 @@ fun EmojiKeyboard(viewModel: KeyboardViewModel, onKeyClick: (String) -> Unit) {
         indices[-1] = 0
         currentIdx += 1 + recentEmojisSnapshot.size
 
-        EMOJI_CATEGORIES.forEachIndexed { idx, pair ->
+        categories.forEachIndexed { idx, pair ->
             indices[idx] = currentIdx
             currentIdx += 1 + pair.second.size
         }
@@ -262,7 +251,7 @@ fun EmojiKeyboard(viewModel: KeyboardViewModel, onKeyClick: (String) -> Unit) {
                             items(searchSuggestions, key = { it }) { emoji ->
                                 EmojiCell(emoji, haptic,
                                     onClick = { handleEmojiClick(it) },
-                                    onLongPress = { longPressedEmoji = it }
+                                    onLongPress = { showSkinTones(it) }
                                 )
                             }
                         } else {
@@ -280,20 +269,20 @@ fun EmojiKeyboard(viewModel: KeyboardViewModel, onKeyClick: (String) -> Unit) {
                                 items(recentEmojisSnapshot, key = { "recent_$it" }) { emoji ->
                                     EmojiCell(emoji, haptic,
                                         onClick = { handleEmojiClick(it) },
-                                        onLongPress = { longPressedEmoji = it }
+                                        onLongPress = { showSkinTones(it) }
                                     )
                                 }
                             }
 
                             // Categories Sections
-                            EMOJI_CATEGORIES.forEachIndexed { catIdx, pair ->
+                            categories.forEachIndexed { catIdx, pair ->
                                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(9) }) {
                                     SectionHeader(EMOJI_CATEGORY_NAMES.getOrElse(catIdx) { pair.first })
                                 }
                                 items(pair.second, key = { "cat${catIdx}_$it" }) { emoji ->
                                     EmojiCell(emoji, haptic,
                                         onClick = { handleEmojiClick(it) },
-                                        onLongPress = { longPressedEmoji = it }
+                                        onLongPress = { showSkinTones(it) }
                                     )
                                 }
                             }
@@ -365,6 +354,8 @@ fun EmojiKeyboard(viewModel: KeyboardViewModel, onKeyClick: (String) -> Unit) {
                             when (key) {
                                 "SHIFT"     -> searchShift = !searchShift
                                 "BACKSPACE" -> searchQuery = searchQuery.dropLast(1)
+                                "BACKSPACE_WORD" -> searchQuery =
+                                    searchQuery.dropLast(com.loony.bodokeyboard.wordDeleteLength(searchQuery))
                                 else -> {
                                     searchQuery += key
                                     searchShift = false
@@ -473,11 +464,11 @@ fun EmojiKeyboard(viewModel: KeyboardViewModel, onKeyClick: (String) -> Unit) {
         }
 
         // Skin Tone Selector Popup
-        longPressedEmoji?.let { emoji ->
+        if (skinToneChoices.isNotEmpty()) {
             SkinTonePopup(
-                baseEmoji = emoji,
+                variants  = skinToneChoices,
                 onSelect  = { handleEmojiClick(it) },
-                onDismiss = { longPressedEmoji = null }
+                onDismiss = { skinToneChoices = emptyList() }
             )
         }
     }
@@ -578,11 +569,7 @@ private fun EmojiCell(
 }
 
 @Composable
-private fun SkinTonePopup(baseEmoji: String, onSelect: (String) -> Unit, onDismiss: () -> Unit) {
-    // Fitzpatrick modifiers
-    val modifiers = listOf("", "\uD83C\uDFFB", "\uD83C\uDFFC", "\uD83C\uDFFD", "\uD83C\uDFFE", "\uD83C\uDFFF")
-    val variants = modifiers.map { baseEmoji + it }
-    
+private fun SkinTonePopup(variants: List<String>, onSelect: (String) -> Unit, onDismiss: () -> Unit) {
     Popup(
         alignment = Alignment.Center,
         onDismissRequest = onDismiss,
@@ -610,3 +597,33 @@ private fun SkinTonePopup(baseEmoji: String, onSelect: (String) -> Unit, onDismi
         }
     }
 }
+
+/**
+ * Emoji for [query], best match first. Each query word scores 3 for a keyword
+ * equal to it, or 2 for a keyword with a word starting with it; an emoji's
+ * score is its best per word, summed over the words, so multi-word queries
+ * favour emoji that match all of them. Words that match nothing drop out.
+ */
+private fun searchEmoji(query: String): List<String> {
+    val tokens = query.lowercase().split(WHITESPACE).filter { it.isNotEmpty() }
+    val totals = LinkedHashMap<String, Int>()
+    for (token in tokens) {
+        val best = HashMap<String, Int>()
+        for ((keyword, emojis) in EmojiSupport.keywords) {
+            val kw = keyword.lowercase()
+            val score = when {
+                kw == token -> 3
+                kw.split(KEYWORD_SEPARATORS).any { it.startsWith(token) } -> 2
+                else -> 0
+            }
+            if (score == 0) continue
+            for (e in emojis) if (score > (best[e] ?: 0)) best[e] = score
+        }
+        for ((e, sc) in best) totals[e] = (totals[e] ?: 0) + sc
+    }
+    // sortedByDescending is stable, so ties keep keyword-table order.
+    return totals.entries.sortedByDescending { it.value }.map { it.key }
+}
+
+private val WHITESPACE = Regex("\\s+")
+private val KEYWORD_SEPARATORS = Regex("[\\s_\\-]+")

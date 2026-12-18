@@ -74,6 +74,8 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         loadSettings()
         loadWordLists()
+        // Check which emoji this phone can draw before the emoji panel opens.
+        com.loony.bodokeyboard.ui.emoji.EmojiSupport.warmUp()
     }
 
     private fun loadSettings() {
