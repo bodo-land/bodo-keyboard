@@ -25,6 +25,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import androidx.lifecycle.viewModelScope
 import java.io.File
 import androidx.core.content.FileProvider
@@ -118,6 +119,8 @@ class KeyboardViewModel : ViewModel() {
     private companion object {
         const val NETWORK_TIMEOUT_MS = 10_000
         val GIPHY_JSON = Json { ignoreUnknownKeys = true }
+        /** The GIF cache is trimmed back under this, least recently used first. */
+        const val GIF_CACHE_MAX_BYTES = 20L * 1024 * 1024
     }
 
     fun searchGifs(query: String) {
@@ -154,22 +157,26 @@ class KeyboardViewModel : ViewModel() {
         val urlString = if (query.isEmpty()) {
             "https://api.giphy.com/v1/gifs/trending?api_key=$apiKey&limit=20&rating=g"
         } else {
-            "https://api.giphy.com/v1/gifs/search?api_key=$apiKey&q=$query&limit=20&rating=g"
+            // Encode, or "&", "#", "?" and non-Latin text break the request.
+            val q = URLEncoder.encode(query, "UTF-8")
+            "https://api.giphy.com/v1/gifs/search?api_key=$apiKey&q=$q&limit=20&rating=g"
         }
         val connection = URL(urlString).openConnection() as HttpURLConnection
-        connection.connectTimeout = NETWORK_TIMEOUT_MS
-        connection.readTimeout = NETWORK_TIMEOUT_MS
-        connection.requestMethod = "GET"
-        connection.connect()
-
-        if (connection.responseCode != 200) return null
-        val jsonString = connection.inputStream.bufferedReader().use { it.readText() }
-        return GIPHY_JSON.decodeFromString<GiphyResponse>(jsonString).data.map {
-            GifResult(
-                id = it.id,
-                url = it.images.fixed_height.url,
-                previewUrl = it.images.preview_gif.url
-            )
+        try {
+            connection.connectTimeout = NETWORK_TIMEOUT_MS
+            connection.readTimeout = NETWORK_TIMEOUT_MS
+            connection.requestMethod = "GET"
+            if (connection.responseCode != 200) return null
+            val jsonString = connection.inputStream.bufferedReader().use { it.readText() }
+            return GIPHY_JSON.decodeFromString<GiphyResponse>(jsonString).data.map {
+                GifResult(
+                    id = it.id,
+                    url = it.images.fixed_height.url,
+                    previewUrl = it.images.preview_gif.url
+                )
+            }
+        } finally {
+            connection.disconnect()
         }
     }
 
@@ -179,42 +186,65 @@ class KeyboardViewModel : ViewModel() {
     /** Downloads a GIF to the cache directory and returns a content URI for sharing. */
     fun downloadGif(context: Context, gifUrl: String, onResult: (android.net.Uri?) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            try {
+            val uri = try {
                 val cacheDir = File(context.cacheDir, "gifs").apply { mkdirs() }
-                // Use ID or hash for filename to avoid collisions and invalid chars
+                // Name by a hash of the URL: no collisions, no invalid characters.
                 val fileName = java.util.UUID.nameUUIDFromBytes(gifUrl.toByteArray()).toString() + ".gif"
                 val file = File(cacheDir, fileName)
 
-                if (!file.exists()) {
-                    val url = URL(gifUrl)
-                    val connection = url.openConnection() as HttpURLConnection
-                    connection.connectTimeout = NETWORK_TIMEOUT_MS
-                    connection.readTimeout = NETWORK_TIMEOUT_MS
-                    connection.connect()
-                    
-                    if (connection.responseCode == 200) {
-                        connection.inputStream.use { input ->
-                            file.outputStream().use { output ->
-                                input.copyTo(output)
-                            }
-                        }
-                    }
+                if (file.exists()) {
+                    file.setLastModified(System.currentTimeMillis()) // mark as recently used
+                } else if (downloadTo(gifUrl, file)) {
+                    trimGifCache(cacheDir, keep = file)
                 }
 
                 if (file.exists()) {
-                    val uri = FileProvider.getUriForFile(
-                        context,
-                        "${context.packageName}.fileprovider",
-                        file
-                    )
-                    withContext(Dispatchers.Main) { onResult(uri) }
-                } else {
-                    withContext(Dispatchers.Main) { onResult(null) }
-                }
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                } else null
             } catch (e: Exception) {
                 e.printStackTrace()
-                withContext(Dispatchers.Main) { onResult(null) }
+                null
             }
+            withContext(Dispatchers.Main) { onResult(uri) }
+        }
+    }
+
+    /**
+     * Download [url] into [dest]. Writes to a temporary file and renames it
+     * only when the whole body arrived, so a failed or cut-off download never
+     * leaves a broken GIF that would be served from the cache forever.
+     */
+    private fun downloadTo(url: String, dest: File): Boolean {
+        val tmp = File(dest.parentFile, dest.name + ".part")
+        val connection = URL(url).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = NETWORK_TIMEOUT_MS
+            connection.readTimeout = NETWORK_TIMEOUT_MS
+            if (connection.responseCode != 200) return false
+            connection.inputStream.use { input ->
+                tmp.outputStream().use { output -> input.copyTo(output) }
+            }
+            return tmp.length() > 0 && tmp.renameTo(dest)
+        } finally {
+            connection.disconnect()
+            tmp.delete() // no-op after a successful rename
+        }
+    }
+
+    /** Delete the least recently used GIFs until the cache is under its limit. */
+    private fun trimGifCache(dir: File, keep: File) {
+        val files = dir.listFiles()?.filter { it.isFile } ?: return
+        // ".part" files older than a minute were left by interrupted downloads;
+        // newer ones may belong to a download still in progress.
+        val staleBefore = System.currentTimeMillis() - 60_000
+        files.filter { it.name.endsWith(".part") && it.lastModified() < staleBefore }.forEach { it.delete() }
+        val gifs = files.filter { it.name.endsWith(".gif") }.sortedBy { it.lastModified() }
+        var total = gifs.sumOf { it.length() }
+        for (f in gifs) {
+            if (total <= GIF_CACHE_MAX_BYTES) break
+            if (f == keep) continue
+            total -= f.length()
+            f.delete()
         }
     }
 

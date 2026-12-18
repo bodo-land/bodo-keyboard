@@ -26,8 +26,12 @@ import coil.compose.AsyncImage
 import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
 import coil.request.ImageRequest
+import com.loony.bodokeyboard.EnglishLayout
+import com.loony.bodokeyboard.KeyboardRows
 import com.loony.bodokeyboard.data.KeyboardMode
+import com.loony.bodokeyboard.wordDeleteLength
 import com.loony.bodokeyboard.ui.keyboard.KeyButton
+import com.loony.bodokeyboard.ui.theme.AccentBlue
 import com.loony.bodokeyboard.ui.theme.KbBg
 import com.loony.bodokeyboard.ui.theme.KeyNorm
 import com.loony.bodokeyboard.ui.theme.KeySpec
@@ -39,6 +43,8 @@ fun GifKeyboard(viewModel: KeyboardViewModel, onKeyClick: (String) -> Unit) {
     var searchQuery by remember { mutableStateOf("") }
     var isSearching by remember { mutableStateOf(false) }
     var isSending by remember { mutableStateOf(false) }
+    // Shift for the search keyboard only, like the emoji search.
+    var searchShift by remember { mutableStateOf(false) }
     
     val gifs by viewModel.gifs
     val isLoading by viewModel.isGifLoading
@@ -68,14 +74,16 @@ fun GifKeyboard(viewModel: KeyboardViewModel, onKeyClick: (String) -> Unit) {
         onDispose { isActive.value = false }
     }
 
-    LaunchedEffect(searchQuery) {
-        viewModel.searchGifs(searchQuery)
+    // Trimmed, so typing a space between words doesn't start a new search.
+    val trimmedQuery = searchQuery.trim()
+    LaunchedEffect(trimmedQuery) {
+        viewModel.searchGifs(trimmedQuery)
     }
 
     Column(
         modifier = Modifier
             .background(KbBg)
-            .height(if (isSearching) 360.dp else 300.dp)
+            .height(if (isSearching) 420.dp else 300.dp)
     ) {
         // Custom Search Bar UI
         Box(
@@ -201,42 +209,70 @@ fun GifKeyboard(viewModel: KeyboardViewModel, onKeyClick: (String) -> Unit) {
             }
         }
 
-        // Mini Keyboard for Search
+        // Search keyboard: the shared qwerty rows (shift, swipe-to-delete-word)
+        // plus a bottom row with a space bar.
         if (isSearching) {
-            val searchRows = listOf(
-                listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
-                listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
-                listOf("z", "x", "c", "v", "b", "n", "m", "BACKSPACE")
-            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(2.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(horizontal = 2.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                searchRows.forEachIndexed { rowIdx, row ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (rowIdx == 1) Spacer(Modifier.weight(0.5f))
-                        row.forEach { key ->
-                            KeyButton(
-                                key = key,
-                                modifier = Modifier.weight(if (key == "BACKSPACE") 1.8f else 1f),
-                                mode = KeyboardMode.ENGLISH,
-                                isCapsLock = false,
-                                viewModel = viewModel,
-                                onClick = {
-                                    if (key == "BACKSPACE") {
-                                        if (searchQuery.isNotEmpty()) searchQuery = searchQuery.dropLast(1)
-                                    } else {
-                                        searchQuery += key
-                                    }
-                                }
-                            )
+                KeyboardRows(
+                    rows       = EnglishLayout(isShifted = searchShift, isEmailField = false)
+                        .rows().dropLast(1), // the bottom row is replaced below
+                    mode       = KeyboardMode.ENGLISH,
+                    isCapsLock = false,
+                    viewModel  = viewModel,
+                    onKeyClick = { key ->
+                        when (key) {
+                            "SHIFT"          -> searchShift = !searchShift
+                            "BACKSPACE"      -> searchQuery = searchQuery.dropLast(1)
+                            "BACKSPACE_WORD" -> searchQuery = searchQuery.dropLast(wordDeleteLength(searchQuery))
+                            else -> {
+                                searchQuery += key
+                                searchShift = false
+                            }
                         }
-                        if (rowIdx == 1) Spacer(Modifier.weight(0.5f))
+                    }
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    KeyButton(
+                        key        = "ABC",
+                        modifier   = Modifier.weight(1.3f),
+                        mode       = KeyboardMode.GIF,
+                        isCapsLock = false,
+                        viewModel  = viewModel,
+                        onClick    = { isSearching = false }
+                    )
+                    KeyButton(
+                        key        = " ",
+                        modifier   = Modifier.weight(4.5f),
+                        mode       = KeyboardMode.ENGLISH,
+                        isCapsLock = false,
+                        viewModel  = viewModel,
+                        onClick    = { if (searchQuery.isNotEmpty() && !searchQuery.endsWith(" ")) searchQuery += " " }
+                    )
+                    // Closes the keyboard to show the results.
+                    Box(
+                        modifier = Modifier
+                            .weight(1.2f)
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(21.dp))
+                            .background(AccentBlue)
+                            .clickable { isSearching = false },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Show results",
+                            tint = Color.Black,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
