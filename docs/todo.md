@@ -79,4 +79,3 @@ Severity: 🔴 critical · 🟠 functional bug · 🟡 build / release / complia
 
 - [ ] **Seed data needs a native speaker's review.** `w` maps to `ो` in `nwng→नों` but to `ु` in `hwn→हुन` and `gwdan→गुदान`. `labw→लाबों` adds an anusvara not in the input. `zau→जाउ` vs `rao→राव` is inconsistent ([TransliterationDatabase.kt](../app/src/main/java/com/loony/bodokeyboard/transliteration/TransliterationDatabase.kt), `seedInitialRules`).
 - [ ] **Next-word suggestions** aren't implemented; their Settings switch is hidden until they are. The old `next_word_suggestions` setting is no longer read anywhere.
-- [ ] **Launcher icon artwork** (`IconLauncherShape` lint). The legacy PNG icons fill the whole square; this needs redrawn artwork with transparent margins, ideally as an adaptive icon (`mipmap-anydpi-v26`).
