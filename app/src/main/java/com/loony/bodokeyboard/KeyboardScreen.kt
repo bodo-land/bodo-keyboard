@@ -308,6 +308,7 @@ fun KeyboardRows(
                         isCapsLock = isCapsLock,
                         viewModel = viewModel,
                         onSpaceDrag = onSpaceDrag,
+                        onSwipeLeft = if (key == "BACKSPACE") ({ onKeyClick("BACKSPACE_WORD") }) else null,
                         onLongPress = if (hasAlternates) onLongPressKey else null,
                         onClick = { onKeyClick(key) }
                     )

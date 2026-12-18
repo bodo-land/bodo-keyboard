@@ -20,10 +20,6 @@ Severity: 🔴 critical · 🟠 functional bug · 🟡 build / release / complia
 
 ## 🟠 Functional bugs
 
-### Typing
-
-- [ ] **Word delete has no key.** `BodoIME` handles `BACKSPACE_WORD` (it now stops at any whitespace, and deletes a lone trailing newline on its own), but no key sends it. Wire it to a gesture, e.g. swiping left from the backspace key.
-
 ### Suggestions and learning
 
 - [ ] **`bodo_words.txt` is tiny** (162 words). Expand it.
@@ -36,20 +32,6 @@ Severity: 🔴 critical · 🟠 functional bug · 🟡 build / release / complia
 - [ ] **Failed downloads leave a partial file** that is then served forever. Download to a temp file and rename it on success.
 - [ ] **The GIF cache is never cleaned up.** Add a size or age limit for `cacheDir/gifs`.
 - [ ] **GIF search keyboard is limited.** It has no space key and is lowercase only.
-
-### Emoji
-
-- [ ] **Skin tones are offered on every emoji.** Long-pressing 🍕 creates broken sequences ([EmojiKeyboard.kt:586](../app/src/main/java/com/loony/bodokeyboard/ui/emoji/EmojiKeyboard.kt#L586)). Only offer them for emoji that support skin tones, and handle VS16 (`U+FE0F`) and ZWJ sequences correctly.
-- [ ] **Newer emoji show as blank boxes on older devices.** Emoji from Unicode 14–15 (🫨, 🫵, 🫤…) need newer Android than the app's minimum (API 24). Add `androidx.emoji2`, or filter them out by API level.
-- [ ] **Search matches too much and runs too often.** It recomputes on every redraw and uses substring matching, so "a" matches almost everything. Wrap it in `remember(searchQuery)` and prefer prefix matching.
-- [ ] **Duplicate keyword entries.** Some `EMOJI_KEYWORDS` lists contain the same emoji twice (e.g. "smile"), which inflates search scores.
-
-### "Try It" preview screen ([PreviewScreen.kt](../app/src/main/java/com/loony/bodokeyboard/ui/preview/PreviewScreen.kt))
-
-- [ ] **Suggestions lag one keystroke.** They're computed from the old `text`.
-- [ ] **Backspace splits emoji.** It uses `dropLast(1)`. Use a `BreakIterator`, as the keyboard does.
-- [ ] **Transliteration replaces the wrong amount of text.** It uses the Latin buffer length instead of the length of the Devanagari already shown.
-- [ ] **Bottom padding is doubled.** `navigationBarsPadding()` adds padding inside a `Scaffold` that already pads.
 
 ### Settings and setup
 

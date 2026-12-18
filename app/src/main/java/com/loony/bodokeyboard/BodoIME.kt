@@ -451,19 +451,6 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             ?.firstOrNull()?.let { it in '\u0900'..'\u097F' } == true)
 
     /**
-     * How many UTF-16 units word-delete removes from the end of [before]:
-     * a trailing newline on its own; otherwise trailing spaces plus the word
-     * before them, stopping at any whitespace (spaces, tabs or newlines).
-     */
-    private fun wordDeleteLength(before: String): Int {
-        if (before.endsWith('\n')) return 1
-        var i = before.length
-        while (i > 0 && before[i - 1].isWhitespace() && before[i - 1] != '\n') i--
-        while (i > 0 && !before[i - 1].isWhitespace()) i--
-        return (before.length - i).coerceAtLeast(1)
-    }
-
-    /**
      * Number of UTF-16 code units making up the single grapheme cluster (emoji, ZWJ
      * sequence, surrogate pair, etc.) immediately before the cursor, so backspace
      * deletes one whole visible character instead of splitting it.

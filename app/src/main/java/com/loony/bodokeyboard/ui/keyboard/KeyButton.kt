@@ -77,6 +77,7 @@ fun KeyButton(
     modifier: Modifier = Modifier,
     hint: String? = null,
     onSpaceDrag: (Int) -> Unit = {},
+    onSwipeLeft: (() -> Unit)? = null,
     onLongPress: ((String) -> Unit)? = null,
     onClick: () -> Unit
 ) {
@@ -90,6 +91,9 @@ fun KeyButton(
     val currentOnClick by rememberUpdatedState(onClick)
     val currentOnLongPress by rememberUpdatedState(onLongPress)
     val currentOnSpaceDrag by rememberUpdatedState(onSpaceDrag)
+    val currentOnSwipeLeft by rememberUpdatedState(onSwipeLeft)
+    // One word per this much leftward drag on backspace.
+    val swipeStepPx = with(LocalDensity.current) { 28.dp.toPx() }
     val currentView by rememberUpdatedState(view)
 
     // Set once backspace auto-repeat has fired during the current press, so
@@ -218,6 +222,27 @@ fun KeyButton(
                                 dragAccumulator = 0f
                                 currentView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             }
+                        }
+                    )
+                } else Modifier
+            )
+            .then(
+                // Swipe left on backspace: delete a word per step, Gboard-style.
+                if (onSwipeLeft != null) Modifier.pointerInput(Unit) {
+                    var swipe = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart  = { swipe = 0f },
+                        onDragEnd    = { swipe = 0f },
+                        onDragCancel = { swipe = 0f },
+                        onHorizontalDrag = { change, amount ->
+                            change.consume()
+                            swipe += amount
+                            while (swipe < -swipeStepPx) {
+                                swipe += swipeStepPx
+                                currentOnSwipeLeft?.invoke()
+                                currentView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
+                            if (swipe > 0f) swipe = 0f   // dragging back right doesn't bank credit
                         }
                     )
                 } else Modifier
