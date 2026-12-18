@@ -23,20 +23,10 @@ Severity: 🔴 critical · 🟠 functional bug · 🟡 build / release / complia
 ### Suggestions and learning
 
 - [ ] **`bodo_words.txt` is tiny** (162 words). Expand it.
-- [ ] **Unused database methods.** `updateRule`, `deleteRule` and `getAllRules` are never called. `updateRule` would also crash on a `UNIQUE` conflict. Delete them, or use them if a Personal dictionary screen is built (its Settings row is hidden for now).
-
-### GIFs
-
-- [ ] **Search text isn't URL-encoded.** URL-encode the query (`URLEncoder.encode(query, "UTF-8")`) ([KeyboardViewModel.kt:122](../app/src/main/java/com/loony/bodokeyboard/viewmodel/KeyboardViewModel.kt#L122)).
-- [ ] **Connections aren't closed.** Call `connection.disconnect()` in a `finally` block, in both `fetchGifs` and `downloadGif`.
-- [ ] **Failed downloads leave a partial file** that is then served forever. Download to a temp file and rename it on success.
-- [ ] **The GIF cache is never cleaned up.** Add a size or age limit for `cacheDir/gifs`.
-- [ ] **GIF search keyboard is limited.** It has no space key and is lowercase only.
 
 ### Settings and setup
 
 - [ ] **Check the `bodokey.app` links.** The privacy and feedback links point to that domain; confirm it exists and serves a real privacy policy (the Play Store requires one for keyboards).
-- [ ] **Version is hardcoded.** Read it from `BuildConfig.VERSION_NAME` instead of `"1.0.0"` (the build says `1.0`).
 
 ---
 
@@ -53,7 +43,7 @@ Severity: 🔴 critical · 🟠 functional bug · 🟡 build / release / complia
   - [ ] Remove the unused `[plugins]` aliases from the catalog.
   - [ ] Apply the 6 `GradleDependency` and 5 `NewerVersionAvailable` lint suggestions.
 - [ ] **Themes.** `themes.xml` still has the template purple/teal `Theme.MaterialComponents` theme. Switch to a plain `android:Theme.Material.NoActionBar` (lets you drop the `material` dependency).
-- [ ] **Tests.** `TransliterationEngine` now has unit tests. Still missing: `KeyboardViewModel.updateEditorInfo` (email/password/no-suggestion detection), which needs Robolectric because `EditorInfo` is an Android class. Delete the placeholder `ExampleUnitTest`/`ExampleInstrumentedTest`.
+- [ ] **Tests.** `TransliterationEngine` now has unit tests. Still missing: `KeyboardViewModel.updateEditorInfo` (email/password/no-suggestion detection), which needs Robolectric because `EditorInfo` is an Android class.
 
 ---
 

@@ -1,6 +1,5 @@
 package com.loony.bodokeyboard.transliteration
 
-import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
@@ -39,8 +38,6 @@ class TransliterationDatabase private constructor(context: Context) :
         private const val COLUMN_BODO      = "bodo"
         private const val COLUMN_USAGE_COUNT = "usage_count"
     }
-
-    data class LearnedRule(val id: Int, val latin: String, val bodo: String, val count: Int)
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -158,18 +155,6 @@ class TransliterationDatabase private constructor(context: Context) :
         seedInitialRules(writableDatabase)
     }
 
-    fun deleteRule(id: Int) {
-        writableDatabase.delete(TABLE_NAME, "$COLUMN_ID = ?", arrayOf(id.toString()))
-    }
-
-    fun updateRule(id: Int, latin: String, bodo: String) {
-        val values = ContentValues().apply {
-            put(COLUMN_LATIN, latin)
-            put(COLUMN_BODO, bodo)
-        }
-        writableDatabase.update(TABLE_NAME, values, "$COLUMN_ID = ?", arrayOf(id.toString()))
-    }
-
     // ── Read operations ───────────────────────────────────────────────────────
 
     /** Top-5 learned rules whose latin key starts with [prefix], ranked by usage. */
@@ -192,25 +177,6 @@ class TransliterationDatabase private constructor(context: Context) :
                     BodoTranslitMappings.normalizeApostrophes(
                         it.getString(it.getColumnIndexOrThrow(COLUMN_BODO)))
                 )
-            } while (it.moveToNext())
-        }
-        return rules
-    }
-
-    /** All learned rules, ranked by usage (used to initialise the engine). */
-    fun getAllRules(): List<LearnedRule> {
-        val rules = mutableListOf<LearnedRule>()
-        val cursor = readableDatabase.query(
-            TABLE_NAME, null, null, null, null, null, "$COLUMN_USAGE_COUNT DESC"
-        )
-        cursor.use {
-            if (it.moveToFirst()) do {
-                rules.add(LearnedRule(
-                    id    = it.getInt(it.getColumnIndexOrThrow(COLUMN_ID)),
-                    latin = it.getString(it.getColumnIndexOrThrow(COLUMN_LATIN)),
-                    bodo  = it.getString(it.getColumnIndexOrThrow(COLUMN_BODO)),
-                    count = it.getInt(it.getColumnIndexOrThrow(COLUMN_USAGE_COUNT))
-                ))
             } while (it.moveToNext())
         }
         return rules

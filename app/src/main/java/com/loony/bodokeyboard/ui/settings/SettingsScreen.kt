@@ -70,6 +70,7 @@ import com.loony.bodokeyboard.ui.theme.Surface1
 import com.loony.bodokeyboard.ui.theme.Surface2
 import com.loony.bodokeyboard.ui.theme.TextPri
 import com.loony.bodokeyboard.ui.theme.TextSec
+import com.loony.bodokeyboard.BuildConfig
 import com.loony.bodokeyboard.viewmodel.KeyboardViewModel
 
 @Composable
@@ -306,7 +307,7 @@ fun SettingsView() {
             InfoRow(
                 icon     = Icons.Default.Info,
                 title    = "Version",
-                value    = "1.0.0"
+                value    = BuildConfig.VERSION_NAME
             )
 
             Divider()
