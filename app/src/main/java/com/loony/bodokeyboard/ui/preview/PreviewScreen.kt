@@ -49,6 +49,10 @@ fun PreviewView() {
         viewModel.hapticEnabled.value            = prefs.getBoolean("haptic", true)
         viewModel.soundEnabled.value             = prefs.getBoolean("sound", false)
         viewModel.keyboardHeightMultiplier.floatValue = prefs.getFloat("height", 1.0f)
+        viewModel.suggestionsEnabled.value       = prefs.getBoolean("suggestions", true)
+        viewModel.popupPreviewEnabled.value      = prefs.getBoolean("popup_preview", true)
+        viewModel.showHintsEnabled.value         = prefs.getBoolean("show_hints", true)
+        viewModel.learnWordsEnabled              = prefs.getBoolean("learn_words", true)
 
         val bodoWords = try {
             context.assets.open("bodo_words.txt").bufferedReader().readLines()

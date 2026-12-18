@@ -259,6 +259,12 @@ class KeyboardViewModel : ViewModel() {
     var learnWordsEnabled        = true
     /** "Auto-capitalize" setting. */
     var autoCapsEnabled          = true
+    /** "Double-space for period" setting. */
+    var doubleSpacePeriodEnabled = true
+    /** "Popup on keypress" setting. */
+    val popupPreviewEnabled      = mutableStateOf(true)
+    /** "Show key hints" setting: the small digits on the top letter row. */
+    val showHintsEnabled         = mutableStateOf(true)
 
     // ── Editor info ───────────────────────────────────────────────────────────
 
@@ -284,9 +290,14 @@ class KeyboardViewModel : ViewModel() {
 
     fun updateEditorInfo(info: EditorInfo?) {
         _editorInfo = info
-        val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
-        _imeAction.intValue = if (action == EditorInfo.IME_ACTION_UNSPECIFIED)
-            EditorInfo.IME_ACTION_DONE else action
+        val imeOptions = info?.imeOptions ?: 0
+        val action = imeOptions and EditorInfo.IME_MASK_ACTION
+        _imeAction.intValue = when {
+            // The app asked for Enter to insert a newline, not run its action.
+            (imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0 -> EditorInfo.IME_ACTION_NONE
+            action == EditorInfo.IME_ACTION_UNSPECIFIED -> EditorInfo.IME_ACTION_DONE
+            else -> action
+        }
 
         val inputType = info?.inputType ?: 0
         val baseType  = inputType and EditorInfo.TYPE_MASK_CLASS
@@ -432,16 +443,20 @@ class KeyboardViewModel : ViewModel() {
             @Suppress("NAME_SHADOWING")
             val text = BodoTranslitMappings.normalizeApostrophes(text)
             if (text.isEmpty()) {
-                _suggestions.value = bodoWordList.take(3)
+                // Starter words only make sense when typing Bodo.
+                _suggestions.value =
+                    if (mode == KeyboardMode.ENGLISH) emptyList() else bodoWordList.take(3)
                 return@launch
             }
 
             val result = withContext(Dispatchers.Default) {
                 val suggestionsList = mutableListOf<String>()
-                val isLatinInput = (mode == KeyboardMode.ENGLISH || mode == KeyboardMode.TRANSLIT) &&
-                                   !text.any { it in 'ऀ'..'ॿ' }
+                val isDevanagari = text.any { it in 'ऀ'..'ॿ' }
 
-                if (isLatinInput) {
+                if (mode == KeyboardMode.ENGLISH && !isDevanagari) {
+                    suggestionsList.add(text)
+                    suggestionsList.addAll(englishCompletions(text))
+                } else if (mode == KeyboardMode.TRANSLIT && !isDevanagari) {
                     suggestionsList.add(text)
                     val learned = withContext(Dispatchers.IO) {
                         db?.getLearnedRules(text.lowercase()) ?: emptyList()
@@ -474,6 +489,28 @@ class KeyboardViewModel : ViewModel() {
 
             _suggestions.value = result
         }
+    }
+
+    /**
+     * Up to two English words starting with [typed] (case-insensitive), most
+     * frequent first, written with the typed word's capitalisation so "Th"
+     * offers "The" and "TH" offers "THE".
+     */
+    private fun englishCompletions(typed: String): List<String> {
+        val lower = typed.lowercase()
+        val allCaps = typed.length > 1 && typed.all { !it.isLetter() || it.isUpperCase() }
+        val firstCap = typed.first().isUpperCase()
+        return englishWordList.asSequence()
+            .filter { it.length > typed.length && it.lowercase().startsWith(lower) }
+            .map { word ->
+                when {
+                    allCaps  -> word.uppercase()
+                    firstCap -> word.replaceFirstChar { it.uppercaseChar() }
+                    else     -> word
+                }
+            }
+            .take(2)
+            .toList()
     }
 
     // ── Learning ──────────────────────────────────────────────────────────────

@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.SpaceBar
-import androidx.compose.material.icons.filled.Spellcheck
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
@@ -92,7 +91,6 @@ fun SettingsView() {
     // ── Text Correction ───────────────────────────────────────────────────────
     var suggestions  by remember { mutableStateOf(prefs.getBoolean("suggestions", true)) }
     var autoCaps     by remember { mutableStateOf(prefs.getBoolean("auto_caps", true)) }
-    var nextWord     by remember { mutableStateOf(prefs.getBoolean("next_word_suggestions", true)) }
 
     // ── Appearance ────────────────────────────────────────────────────────────
     var height       by remember { mutableFloatStateOf(prefs.getFloat("height", 1.0f)) }
@@ -193,14 +191,7 @@ fun SettingsView() {
                 checked  = autoCaps
             ) { autoCaps = it; prefs.edit { putBoolean("auto_caps", it) } }
 
-            Divider()
-
-            ToggleRow(
-                icon     = Icons.Default.Spellcheck,
-                title    = "Next-word suggestions",
-                subtitle = "Suggest words based on previously typed text",
-                checked  = nextWord
-            ) { nextWord = it; prefs.edit { putBoolean("next_word_suggestions", it) } }
+            // "Next-word suggestions" is hidden until the feature exists.
 
         }
 

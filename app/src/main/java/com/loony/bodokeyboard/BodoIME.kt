@@ -56,6 +56,9 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             }
             "learn_words" -> viewModel.learnWordsEnabled = p.getBoolean("learn_words", true)
             "auto_caps"   -> viewModel.autoCapsEnabled   = p.getBoolean("auto_caps", true)
+            "double_space_period" -> viewModel.doubleSpacePeriodEnabled = p.getBoolean("double_space_period", true)
+            "popup_preview" -> viewModel.popupPreviewEnabled.value = p.getBoolean("popup_preview", true)
+            "show_hints"    -> viewModel.showHintsEnabled.value    = p.getBoolean("show_hints", true)
         }
     }
 
@@ -80,6 +83,9 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         viewModel.suggestionsEnabled.value       = prefs.getBoolean("suggestions", true)
         viewModel.learnWordsEnabled              = prefs.getBoolean("learn_words", true)
         viewModel.autoCapsEnabled                = prefs.getBoolean("auto_caps", true)
+        viewModel.doubleSpacePeriodEnabled       = prefs.getBoolean("double_space_period", true)
+        viewModel.popupPreviewEnabled.value      = prefs.getBoolean("popup_preview", true)
+        viewModel.showHintsEnabled.value         = prefs.getBoolean("show_hints", true)
     }
 
     private fun loadWordLists() {
@@ -270,11 +276,7 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
                 } else {
                     val before = ic.getTextBeforeCursor(100, 0)?.toString() ?: return
                     if (before.isEmpty()) return
-                    val trimmed  = before.trimEnd()
-                    val spaceIdx = trimmed.lastIndexOf(' ')
-                    val deleteCount = if (spaceIdx == -1) trimmed.length + (before.length - trimmed.length)
-                                      else before.length - spaceIdx - 1
-                    ic.deleteSurroundingText(deleteCount.coerceAtLeast(1), 0)
+                    ic.deleteSurroundingText(wordDeleteLength(before), 0)
                 }
             }
 
@@ -287,12 +289,13 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
                     val flushed = viewModel.flushTranslit()
                     if (flushed.isNotEmpty()) ic.commitText(flushed, 1)
                 }
-                if (now - lastSpaceTime < 300L) {
-                    // Double tap space -> insert period
+                if (viewModel.doubleSpacePeriodEnabled && now - lastSpaceTime < 300L) {
+                    // Double tap space -> end the sentence: "।" after Bodo, "." otherwise
                     val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
-                    if (before.endsWith(" ") && before.length >= 2 && before[before.length-2].isLetterOrDigit()) {
+                    val prev = if (before.length >= 2 && before.endsWith(" ")) before[before.length - 2] else null
+                    if (prev != null && endsWord(prev)) {
                         ic.deleteSurroundingText(1, 0)
-                        ic.commitText(". ", 1)
+                        ic.commitText(if (isDevanagari(prev)) "। " else ". ", 1)
                     } else {
                         ic.commitText(" ", 1)
                     }
@@ -428,6 +431,34 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         } else {
             android.widget.Toast.makeText(this, "This field doesn't support GIFs", android.widget.Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /**
+     * True if [c] can end a word, so a double space after it ends the sentence.
+     * Devanagari words usually end in a vowel sign (ा, ि, ं…), which is a
+     * combining mark rather than a letter; Bodo words can end in an apostrophe (बर').
+     */
+    private fun endsWord(c: Char): Boolean = c.isLetterOrDigit() || c == '\'' ||
+        Character.getType(c).let {
+            it == Character.NON_SPACING_MARK.toInt() || it == Character.COMBINING_SPACING_MARK.toInt()
+        }
+
+    private fun isDevanagari(c: Char): Boolean = c in '\u0900'..'\u097F' ||
+        // An apostrophe ending a Bodo word: decide by the letter before it.
+        (c == '\'' && currentInputConnection?.getTextBeforeCursor(3, 0)
+            ?.firstOrNull()?.let { it in '\u0900'..'\u097F' } == true)
+
+    /**
+     * How many UTF-16 units word-delete removes from the end of [before]:
+     * a trailing newline on its own; otherwise trailing spaces plus the word
+     * before them, stopping at any whitespace (spaces, tabs or newlines).
+     */
+    private fun wordDeleteLength(before: String): Int {
+        if (before.endsWith('\n')) return 1
+        var i = before.length
+        while (i > 0 && before[i - 1].isWhitespace() && before[i - 1] != '\n') i--
+        while (i > 0 && !before[i - 1].isWhitespace()) i--
+        return (before.length - i).coerceAtLeast(1)
     }
 
     /**
@@ -584,9 +615,17 @@ class BodoIME : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         val extracted = ic.getExtractedText(ExtractedTextRequest(), 0) ?: return
         // selectionStart is relative to startOffset (the extracted text may be
         // only a window of a long document); setSelection wants absolute offsets.
-        val start  = extracted.startOffset
-        val newPos = (start + extracted.selectionStart + delta)
-            .coerceIn(start, start + (extracted.text?.length ?: 0))
+        val text   = extracted.text?.toString() ?: return
+        // Step by whole characters (grapheme clusters), so the cursor never
+        // lands inside an emoji, a surrogate pair or a letter + vowel sign.
+        val boundaries = BreakIterator.getCharacterInstance().apply { setText(text) }
+        var pos = extracted.selectionStart.coerceIn(0, text.length)
+        repeat(kotlin.math.abs(delta)) {
+            val next = if (delta > 0) boundaries.following(pos) else boundaries.preceding(pos)
+            if (next == BreakIterator.DONE) return@repeat
+            pos = next
+        }
+        val newPos = extracted.startOffset + pos
         ic.setSelection(newPos, newPos)
     }
 }

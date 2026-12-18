@@ -16,30 +16,16 @@ Severity: 🔴 critical · 🟠 functional bug · 🟡 build / release / complia
 
 **Why:** the old keystore and its password leaked through git history. History has been purged, a new keystore generated, and signing secrets moved to the gitignored `.env` (see [.env.example](../.env.example)), but copies of the old key may survive outside this repo.
 
-### 2. Some settings do nothing
-The keyboard reads `haptic`, `sound`, `height`, `suggestions`, `auto_caps` and `learn_words`. The settings below are saved in [SettingsScreen.kt:88-103](../app/src/main/java/com/loony/bodokeyboard/ui/settings/SettingsScreen.kt#L88-L103) but nothing reads them yet:
-
-- [ ] `popup_preview`: gate the key popup in `KeyButton`.
-- [ ] `double_space_period`: gate the double-space branch in `BodoIME`.
-- [ ] `next_word_suggestions`: implement the feature or remove the toggle.
-- [ ] `show_hints`: pass it into `KeyboardRows(showHints = …)`.
-- [ ] Add every new key to `prefListener` / `loadSettings` in `BodoIME`.
-
 ---
 
 ## 🟠 Functional bugs
 
 ### Typing
 
-- [ ] **Double-space after Devanagari.** Vowel signs (e.g. `ा`) aren't counted as letters, so double-space doesn't work after most Bodo words. Consider inserting `।` instead of `.` in Bodo mode.
-- [ ] **Space-bar cursor drag can split emoji.** `moveCursor` moves by UTF-16 units, so it can land inside a surrogate pair. Step by grapheme cluster instead.
-- [ ] **Word delete stops only at spaces.** `BACKSPACE_WORD` ignores newlines as word boundaries.
-- [ ] **Enter ignores `IME_FLAG_NO_ENTER_ACTION`.** It should insert a newline when that flag is set.
+- [ ] **Word delete has no key.** `BodoIME` handles `BACKSPACE_WORD` (it now stops at any whitespace, and deletes a lone trailing newline on its own), but no key sends it. Wire it to a gesture, e.g. swiping left from the backspace key.
 
 ### Suggestions and learning
 
-- [ ] **The English word list is never used.** English mode suggests Bodo transliterations, and an empty field always shows three Bodo words. Use `englishWordList` in English mode.
-- [ ] **`english_words.txt` has 69 duplicate entries.** Dedupe it.
 - [ ] **`bodo_words.txt` is tiny** (162 words). Expand it.
 - [ ] **Unused database methods.** `updateRule`, `deleteRule` and `getAllRules` are never called. `updateRule` would also crash on a `UNIQUE` conflict. Delete them, or use them if a Personal dictionary screen is built (its Settings row is hidden for now).
 
@@ -92,4 +78,5 @@ The keyboard reads `haptic`, `sound`, `height`, `suggestions`, `auto_caps` and `
 ## ⚪ Minor
 
 - [ ] **Seed data needs a native speaker's review.** `w` maps to `ो` in `nwng→नों` but to `ु` in `hwn→हुन` and `gwdan→गुदान`. `labw→लाबों` adds an anusvara not in the input. `zau→जाउ` vs `rao→राव` is inconsistent ([TransliterationDatabase.kt](../app/src/main/java/com/loony/bodokeyboard/transliteration/TransliterationDatabase.kt), `seedInitialRules`).
+- [ ] **Next-word suggestions** aren't implemented; their Settings switch is hidden until they are. The old `next_word_suggestions` setting is no longer read anywhere.
 - [ ] **Launcher icon artwork** (`IconLauncherShape` lint). The legacy PNG icons fill the whole square; this needs redrawn artwork with transparent margins, ideally as an adaptive icon (`mipmap-anydpi-v26`).

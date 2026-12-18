@@ -209,6 +209,8 @@ private fun KeyboardContent(
 ) {
     val layout = remember(state) { resolveLayout(state) }
     var longPressedKey by remember { mutableStateOf<String?>(null) }
+    // Long-pressing the top row always offers its digit; the setting only
+    // controls whether the small digit labels are drawn on the keys.
     val showHints = state.isQwerty && !state.isSymbols
 
     Column(
@@ -250,7 +252,8 @@ private fun KeyboardContent(
             // a long-press handler — SPACE needs its drag gesture free of
             // competing long-click detection, and BACKSPACE auto-repeats.
             onLongPressKey = { longPressedKey = it },
-            showHints      = showHints
+            showHints      = showHints,
+            showHintLabels = viewModel.showHintsEnabled.value
         )
     }
 }
@@ -271,7 +274,8 @@ fun KeyboardRows(
     modifier: Modifier = Modifier,
     onSpaceDrag: (Int) -> Unit = {},
     onLongPressKey: ((String) -> Unit)? = null,
-    showHints: Boolean = false
+    showHints: Boolean = false,
+    showHintLabels: Boolean = true
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -296,7 +300,7 @@ fun KeyboardRows(
                         longPressOptions(key, isHintRow).isNotEmpty()
                     KeyButton(
                         key = key,
-                        hint = if (isHintRow) getHint(key) else null,
+                        hint = if (isHintRow && showHintLabels) getHint(key) else null,
                         modifier = Modifier
                             .weight(keyWeight(key, mode))
                             .padding(horizontal = row.horizontalSpacing / 2),

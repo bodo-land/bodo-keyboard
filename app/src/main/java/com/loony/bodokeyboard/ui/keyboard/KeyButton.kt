@@ -229,7 +229,8 @@ fun KeyButton(
                 onLongClick       = stableOnLongClick,
             )
     ) {
-        if (isPressed && !isSpecial && !isEnter && !isSpaceKey) {
+        val popupEnabled = viewModel?.popupPreviewEnabled?.value ?: true
+        if (isPressed && popupEnabled && !isSpecial && !isEnter && !isSpaceKey) {
             Popup(
                 alignment = Alignment.TopCenter,
                 offset = IntOffset(0, -popupLift)
