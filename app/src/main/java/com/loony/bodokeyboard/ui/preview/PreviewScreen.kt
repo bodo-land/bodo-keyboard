@@ -2,6 +2,7 @@ package com.loony.bodokeyboard.ui.preview
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.icu.text.BreakIterator
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.loony.bodokeyboard.KeyboardScreen
+import com.loony.bodokeyboard.wordDeleteLength
 import com.loony.bodokeyboard.data.KeyboardMode
 import com.loony.bodokeyboard.ui.theme.DivLine
 import com.loony.bodokeyboard.ui.theme.Surface1
@@ -104,9 +106,8 @@ fun PreviewView() {
             viewModel = viewModel,
             onKeyClick = { key -> handlePreviewKey(key, context, viewModel, text) { text = it } },
             onSuggestionClick = { word ->
-                val lastSpace = text.lastIndexOf(' ')
-                text = if (lastSpace != -1) text.substring(0, lastSpace + 1) + word + " "
-                       else word + " "
+                val lastBreak = text.indexOfLast { it == ' ' || it == '\n' }
+                text = text.substring(0, lastBreak + 1) + word + " "
                 viewModel.clearTranslitBuffer()
                 viewModel.updateSuggestions("")
             }
@@ -122,25 +123,39 @@ private fun handlePreviewKey(
     text: String,
     onTextChange: (String) -> Unit
 ) {
+    // The text after this key, so suggestions below use it rather than the
+    // text from before the key press (which made them lag one keystroke).
+    var current = text
+    fun set(newText: String) { current = newText; onTextChange(newText) }
+
+    // In transliteration the pending word is already on screen as Devanagari
+    // (it equals flush() of the buffer), so finishing it only clears the
+    // buffer; appending the flushed text would type the word twice.
+    fun finishTranslit() { if (viewModel.isTranslitMode()) viewModel.flushTranslit() }
+
     when (key) {
         "BACKSPACE" -> {
             if (viewModel.isTranslitMode() && viewModel.translitBuffer.value.isNotEmpty()) {
-                viewModel.translitBackspace()
-                onTextChange(text.dropLast(1))
-            } else if (text.isNotEmpty()) {
-                onTextChange(text.dropLast(1))
+                // Replace the Devanagari shown for the old buffer with the new one.
+                val shown = viewModel.translitEngine.flush(viewModel.translitBuffer.value)
+                val newDev = viewModel.translitBackspace()
+                set(current.dropLast(shown.length) + newDev)
+            } else if (current.isNotEmpty()) {
+                set(current.dropLast(lastGraphemeLength(current)))
             }
         }
-        "SPACE" -> {
-            val flushed = if (viewModel.isTranslitMode()) viewModel.flushTranslit() else ""
-            onTextChange(text + flushed + " ")
-            viewModel.updateSuggestions("")
+        "BACKSPACE_WORD" -> {
+            if (viewModel.isTranslitMode() && viewModel.translitBuffer.value.isNotEmpty()) {
+                // Drop the whole word being transliterated.
+                val shown = viewModel.translitEngine.flush(viewModel.translitBuffer.value)
+                viewModel.clearTranslitBuffer()
+                set(current.dropLast(shown.length))
+            } else {
+                set(current.dropLast(wordDeleteLength(current)))
+            }
         }
-        "ENTER" -> {
-            val flushed = if (viewModel.isTranslitMode()) viewModel.flushTranslit() else ""
-            onTextChange(text + flushed + "\n")
-            viewModel.updateSuggestions("")
-        }
+        "SPACE" -> { finishTranslit(); set("$current ") }
+        "ENTER" -> { finishTranslit(); set(current + "\n") }
         "SHIFT"      -> viewModel.toggleShift()
         "SYM"        -> viewModel.toggleSymbols()
         "SYM_PAGE", "1234" -> viewModel.toggleSymbolsPage()
@@ -152,29 +167,15 @@ private fun handlePreviewKey(
                 viewModel.resetSymbols()
             }
         }
-        "SWITCH_BODO" -> {
-            if (viewModel.isTranslitMode()) onTextChange(text + viewModel.flushTranslit())
-            viewModel.setMode(KeyboardMode.BODO)
-        }
-        "SWITCH_EN" -> {
-            if (viewModel.isTranslitMode()) onTextChange(text + viewModel.flushTranslit())
-            viewModel.setMode(KeyboardMode.ENGLISH)
-        }
+        "SWITCH_BODO" -> { finishTranslit(); viewModel.setMode(KeyboardMode.BODO) }
+        "SWITCH_EN"   -> { finishTranslit(); viewModel.setMode(KeyboardMode.ENGLISH) }
         "TRANSLIT_TOGGLE" -> {
-            if (viewModel.isTranslitMode()) onTextChange(text + viewModel.flushTranslit())
-            viewModel.setMode(
-                if (viewModel.keyboardMode.value == KeyboardMode.TRANSLIT) KeyboardMode.ENGLISH
-                else KeyboardMode.TRANSLIT
-            )
+            val wasTranslit = viewModel.isTranslitMode()
+            finishTranslit()
+            viewModel.setMode(if (wasTranslit) KeyboardMode.ENGLISH else KeyboardMode.TRANSLIT)
         }
-        "EMOJI_SWITCH" -> {
-            if (viewModel.isTranslitMode()) onTextChange(text + viewModel.flushTranslit())
-            viewModel.setMode(KeyboardMode.EMOJI)
-        }
-        "GIF_SWITCH" -> {
-            if (viewModel.isTranslitMode()) onTextChange(text + viewModel.flushTranslit())
-            viewModel.setMode(KeyboardMode.GIF)
-        }
+        "EMOJI_SWITCH" -> { finishTranslit(); viewModel.setMode(KeyboardMode.EMOJI) }
+        "GIF_SWITCH"   -> { finishTranslit(); viewModel.setMode(KeyboardMode.GIF) }
         "SETTINGS_OPEN" -> { /* handled by parent tab navigation */ }
         // There is no keyboard window to collapse inside the app itself.
         "COLLAPSE" -> {}
@@ -182,29 +183,40 @@ private fun handlePreviewKey(
             viewModel.suggestionsEnabled.value = !viewModel.suggestionsEnabled.value
         }
         "PASTE" -> {
-            val flushed = if (viewModel.isTranslitMode()) viewModel.flushTranslit() else ""
+            finishTranslit()
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val clip = clipboard.primaryClip
             val pasted = if (clip != null && clip.itemCount > 0)
                 clip.getItemAt(0).coerceToText(context)?.toString().orEmpty() else ""
-            onTextChange(text + flushed + pasted)
+            set(current + pasted)
         }
         else -> {
             // A picked GIF arrives as a content:// (or http) URI; the plain-text
             // preview can't show it, so drop it rather than typing the URI.
             if (key.startsWith("content://") || key.startsWith("http")) return
-            if (viewModel.isTranslitMode() && key.length == 1 && key[0].isLetter()) {
+            if (viewModel.isTranslitMode() && (key.length == 1 && key[0].isLetter() || key == "_")) {
+                // Swap the Devanagari shown for the buffer so far for the new
+                // rendering (it can change length: "b" → ब, "ba" → बा).
+                val shown = viewModel.translitEngine.flush(viewModel.translitBuffer.value)
                 val result = viewModel.feedTranslit(key[0])
-                val bufLen = viewModel.translitBuffer.value.length
-                onTextChange(text.substring(0, (text.length - bufLen + 1).coerceAtLeast(0)) + result.pending)
+                set(current.dropLast(shown.length) + result.pending)
+                viewModel.autoResetShift()
             } else {
-                onTextChange(text + key)
+                // Punctuation, digits, emoji: ends any word being transliterated.
+                finishTranslit()
+                set(current + key)
                 viewModel.autoResetShift()
             }
         }
     }
-    if (!viewModel.isTranslitMode()) {
-        val lastWord = text.split(" ", "\n").lastOrNull() ?: ""
-        viewModel.updateSuggestions(lastWord)
-    }
+
+    val lastWord = current.split(' ', '\n').lastOrNull() ?: ""
+    viewModel.updateSuggestions(lastWord)
+}
+
+/** UTF-16 length of the last visible character, so backspace never splits an emoji. */
+private fun lastGraphemeLength(text: String): Int {
+    val it = BreakIterator.getCharacterInstance().apply { setText(text) }
+    val start = it.preceding(text.length)
+    return if (start == BreakIterator.DONE) 1 else text.length - start
 }

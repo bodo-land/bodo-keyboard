@@ -18,6 +18,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -118,6 +119,9 @@ fun MainScreen() {
             Modifier
                 .fillMaxSize()
                 .padding(padding)
+                // The bottom bar already covers the navigation bar; mark that
+                // inset as used so the Try It keyboard doesn't pad for it again.
+                .consumeWindowInsets(padding)
                 .background(AppBg)
         ) {
             when (tab) {
